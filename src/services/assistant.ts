@@ -165,7 +165,7 @@ export function findJobs(book: JobFigures[], query: string): JobFigures[] {
 async function summary(ctx: Ctx, f: JobFigures): Promise<Answer> {
   const b = ctx.business, m = (c: number) => money(c, b), s = schema;
   const scope = await currentScope(ctx, f.job.id);
-  const recent = await ctx.tx.select().from(s.activity).where(eq(s.activity.jobId, f.job.id)).orderBy(desc(s.activity.id)).limit(12);
+  const recent = await ctx.tx.select().from(s.activity).where(eq(s.activity.jobId, f.job.id)).orderBy(desc(s.activity.createdAt), desc(s.activity.id)).limit(12);
   const approved = f.changeOrders.filter((c) => c.status === "approved"), waiting = f.changeOrders.filter((c) => c.status === "sent");
   const status = { draft: "is still a draft", quoted: "has a quote waiting for an answer", approved: "is approved and hasn't started", in_progress: `is under way, ${f.job.progress}% done`, completed: "is complete", cancelled: "was cancelled" }[f.job.status];
   const open = f.items.filter((i) => i.decision === "pending").length;

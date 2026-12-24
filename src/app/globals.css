@@ -38,6 +38,8 @@
 }
 
 @layer base {
+  /* A long line in one column must wrap or truncate, never widen the page. */
+  .grid > * { min-width: 0; }
   * { border-color: var(--line); }
   html { background: var(--bg); -webkit-text-size-adjust: 100%; }
   body { color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }

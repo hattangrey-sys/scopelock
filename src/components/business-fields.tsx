@@ -36,7 +36,7 @@ function Num({ label, hint, value, onChange }: { label: string; hint?: string; v
 }
 const COLOURS = ["#2F6B3A", "#1F4E79", "#8A2F2F", "#B8621B", "#4B3B78", "#1B1E1C"];
 export function ColourPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-  return <fieldset><legend className="mb-1.5 text-sm font-medium text-soft">Colour on your documents</legend><div className="flex flex-wrap items-center gap-2">{COLOURS.map((c) => <button key={c} type="button" aria-label={`Use ${c}`} aria-pressed={value.toLowerCase() === c.toLowerCase()} onClick={() => onChange(c)} className={cx("size-10 rounded-lg border-2", value.toLowerCase() === c.toLowerCase() ? "border-ink" : "border-transparent")} style={{ background: c, backgroundClip: "content-box", padding: 3 }} />)}
+  return <fieldset><legend className="mb-1.5 text-sm font-medium text-soft">Colour on your documents</legend><div className="flex flex-wrap items-center gap-2">{COLOURS.map((c) => <button key={c} type="button" aria-label={`Use ${c}`} aria-pressed={value.toLowerCase() === c.toLowerCase()} onClick={() => onChange(c)} className={cx("size-10 rounded-lg border-2", value.toLowerCase() === c.toLowerCase() ? "border-ink" : "border-transparent")} style={{ background: c, backgroundClip: "content-box", padding: 3, boxShadow: "inset 0 0 0 3px var(--bg), inset 0 0 0 4px var(--line-strong)" }} />)}
     <label className="ml-1 flex items-center gap-2 text-sm text-soft">Other<input type="color" className="h-10 w-12 cursor-pointer rounded-lg border border-line-strong bg-well p-1" value={value} onChange={(e) => onChange(e.target.value)} /></label></div></fieldset>;
 }
 export { Choice };

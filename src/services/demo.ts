@@ -100,7 +100,6 @@ export async function createDemo() {
     v = await sendQuote(at(47), kitchen.id);
     await approve(45, "quote", v, "Daniel Okafor");
     await setJobStatus(at(40, 8), kitchen.id, "in_progress");
-    await file(40, kitchen.id, "before", "Cabinets before", "before.jpg", "Before sanding");
     const [inside] = await ask(37, kitchen.id, "Daniel Okafor", "Can you paint the inside of the cabinets too?");
     const insides = await priceItems(at(37, 15), [inside.id]);
     await saveChangeOrder(at(37, 15), insides.id, { title: "Paint inside the cabinets", reason: insides.reason, scope: ["Paint cabinet interiors, one coat of primer and one of enamel"], discountCents: 0, taxes: insides.taxes, daysImpact: 2, lines: [work("Paint cabinet interiors", 12), L("material", "Extra primer and enamel", 1, "ea", 13_500, 11_000)] });
@@ -110,7 +109,6 @@ export async function createDemo() {
     await cost(38, kitchen.id, "material", "Primer and enamel", 36_250);
     await cost(33, kitchen.id, "labour", "Sanding, priming, spraying", 137_600, 43);
     await setJobStatus(at(32, 17), kitchen.id, "completed");
-    await file(32, kitchen.id, "after", "Cabinets after", "after.jpg", "Finished, hardware back on", true);
     const inv = await createInvoice(at(31), kitchen.id);
     await sendInvoice(at(31), inv.id);
     await recordPayment(at(20), { jobId: kitchen.id, invoiceId: inv.id, kind: "payment", amountCents: 150_000, method: "e-transfer", receivedOn: addDays(now, -20), note: null });
@@ -123,7 +121,9 @@ export async function createDemo() {
     await approve(78, "quote", v, "Marie Tremblay");
     await cost(69, office.id, "labour", "Two half days", 35_200, 11);
     await cost(69, office.id, "material", "Paint", 19_800);
+    await file(70, office.id, "before", "Office before", "before.jpg", "Cracks by the window, before work");
     await setJobStatus(at(68), office.id, "completed");
+    await file(68, office.id, "after", "Office after", "after.jpg", "Finished, furniture back in place", true);
     const inv4 = await createInvoice(at(67), office.id);
     await sendInvoice(at(67), inv4.id);
     await recordPayment(at(60), { jobId: office.id, invoiceId: inv4.id, kind: "payment", amountCents: (await getInvoice(at(60), inv4.id)).dueCents, method: "cheque", receivedOn: addDays(now, -60), note: null });
@@ -136,7 +136,6 @@ export async function createDemo() {
     await approve(13, "quote", v, "Harpreet Singh");
     await setJobStatus(at(6, 8), fence.id, "in_progress");
     await tx.update(schema.jobs).set({ progress: 80, endDate: addDays(now, 1) }).where(eq(schema.jobs.id, fence.id));
-    await file(6, fence.id, "before", "Fence before", "before.jpg", "Before washing");
     await cost(5, fence.id, "labour", "Washing took a full extra day", 86_400, 27);
     await cost(5, fence.id, "material", "Stain, plus a second pail", 38_900);
 

@@ -236,7 +236,7 @@ export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: 
       : { suggestedHours: Math.max(0.5, 0.25 * n), suggestedMaterialsCents: 500 * n, basis: "Small holes: about 15 minutes each." };
   }
   // "Paint the ceiling too" names no room. If the agreement covers only one, that's the one they mean.
-  const assumed = !c.areas.length && covered.length === 1 && c.surfaces.length > 0;
+  const assumed = !c.areas.length && covered.length === 1 && c.surfaces.length > 0 && !c.surfaces.includes("doors");
   const areas = c.areas.length ? c.areas : assumed ? covered : [];
   const sized = areas.map((a) => pack.typicalSize[a]).filter(Boolean);
   if (!sized.length && c.surfaces.includes("doors")) {

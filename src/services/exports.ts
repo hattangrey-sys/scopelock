@@ -52,7 +52,7 @@ export async function jobRecord(ctx: Ctx, jobId: string) {
   const files = await ctx.tx.select({ f: s.files, data: s.fileBlobs.data }).from(s.files).innerJoin(s.fileBlobs, eq(s.fileBlobs.fileId, s.files.id)).where(eq(s.files.jobId, jobId)).orderBy(asc(s.files.createdAt));
   files.forEach(({ f, data }, i) => { out[`files/${f.category}/${String(i + 1).padStart(3, "0")}-${f.name}`] = [new Uint8Array(data), { level: 0 }]; });
   const [f] = await loadBook(ctx, jobId);
-  const activity = await ctx.tx.select().from(s.activity).where(eq(s.activity.jobId, jobId)).orderBy(asc(s.activity.id));
+  const activity = await ctx.tx.select().from(s.activity).where(eq(s.activity.jobId, jobId)).orderBy(asc(s.activity.createdAt), asc(s.activity.id));
   const approvals = await ctx.tx.select().from(s.approvals).where(eq(s.approvals.jobId, jobId)).orderBy(asc(s.approvals.createdAt));
   const requests = await ctx.tx.select().from(s.requests).where(eq(s.requests.jobId, jobId)).orderBy(asc(s.requests.createdAt));
   const notes = await ctx.tx.select().from(s.notes).where(eq(s.notes.jobId, jobId)).orderBy(asc(s.notes.createdAt));

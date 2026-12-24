@@ -34,7 +34,7 @@ async function load(id: string) {
       costs: await c.tx.select().from(s.costs).where(eq(s.costs.jobId, id)).orderBy(desc(s.costs.incurredOn)),
       files: await c.tx.select().from(s.files).where(and(eq(s.files.jobId, id), isNull(s.files.removedAt))).orderBy(desc(s.files.createdAt)),
       notes: await c.tx.select().from(s.notes).where(eq(s.notes.jobId, id)).orderBy(desc(s.notes.createdAt)),
-      activity: await c.tx.select().from(s.activity).where(eq(s.activity.jobId, id)).orderBy(desc(s.activity.id)).limit(200),
+      activity: await c.tx.select().from(s.activity).where(eq(s.activity.jobId, id)).orderBy(desc(s.activity.createdAt), desc(s.activity.id)).limit(200),
       versions: await c.tx.select({ id: s.documentVersions.id, docType: s.documentVersions.docType, version: s.documentVersions.version, snapshot: s.documentVersions.snapshot, createdAt: s.documentVersions.createdAt, sha256: s.documentVersions.sha256 }).from(s.documentVersions).where(eq(s.documentVersions.jobId, id)).orderBy(asc(s.documentVersions.createdAt)),
       approvals: await c.tx.select().from(s.approvals).where(eq(s.approvals.jobId, id)).orderBy(desc(s.approvals.createdAt)),
     };
@@ -58,7 +58,7 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
         <JobMenu job={{ id, name: job.name, siteAddress: job.siteAddress ?? "", startDate: job.startDate ?? "", endDate: job.endDate ?? "", progress: job.progress, status: job.status }} approved={f.quote.status === "approved"} />
       </PageHead>
       <nav aria-label="Job sections" className="no-bar -mx-4 mb-7 flex gap-1 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">
-        {TABS.map(([t, label]) => <Link key={t} href={`/app/jobs/${id}${t === "scope" ? "" : `?tab=${t}`}`} scroll={false} aria-current={tab === t ? "page" : undefined} className={`-mb-px flex min-h-11 items-center gap-2 border-b-2 px-3.5 font-medium whitespace-nowrap ${tab === t ? "border-lime-text text-ink" : "border-transparent text-muted hover:text-ink"}`}>{label}{t === "requests" && open ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber px-1.5 text-xs font-bold text-[#1d1200]" aria-label={`${open} undecided`}>{open}</span> : null}</Link>)}
+        {TABS.map(([t, label]) => <Link key={t} href={`/app/jobs/${id}${t === "scope" ? "" : `?tab=${t}`}`} scroll={false} aria-current={tab === t ? "page" : undefined} className={`-mb-px flex min-h-11 items-center gap-1.5 border-b-2 px-2 text-[0.9rem] font-medium sm:gap-2 sm:px-3.5 sm:text-base whitespace-nowrap ${tab === t ? "border-lime-text text-ink" : "border-transparent text-muted hover:text-ink"}`}>{label}{t === "requests" && open ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber px-1.5 text-xs font-bold text-[#1d1200]" aria-label={`${open} undecided`}>{open}</span> : null}</Link>)}
       </nav>
       {tab === "scope" ? <ScopeTab d={d} viewed={d.link?.lastViewedAt ? ago(d.link.lastViewedAt) : null} /> : tab === "requests" ? <RequestsTab d={d} fresh={q.new} /> : tab === "money" ? <MoneyTab d={d} today={today(b.timezone)} /> : tab === "proof" ? <ProofTab d={d} /> : <TimelineTab d={d} />}
     </div>
