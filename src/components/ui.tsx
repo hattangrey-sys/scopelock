@@ -21,7 +21,7 @@ export function Toasts({ children }: { children: ReactNode }) {
   return (
     <ToastContext value={add}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-3 bottom-24 z-[60] flex flex-col items-center gap-2 lg:bottom-6">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-3 top-3 z-[60] flex flex-col items-center gap-2">
         {list.map((t) => (
           <div key={t.id} role={t.bad ? "alert" : "status"} className={cx("pointer-events-auto flex max-w-md items-start gap-3 rounded-lg border bg-raised px-4 py-3 text-sm shadow-panel", t.bad ? "border-red" : "border-line-strong")}>
             <span className={cx("mt-1.5 size-2 shrink-0 rounded-full", t.bad ? "bg-red" : "bg-lime-text")} />

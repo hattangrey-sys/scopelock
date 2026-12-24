@@ -42,6 +42,13 @@ describe("detecting additional work", () => {
   });
 });
 
+describe("plain questions about what's covered", () => {
+  const agreement = { jobName: "Living room repaint", lines: ([["included", "Paint living room walls and baseboards, two coats"], ["excluded", "Hallway painting"]] as const).map(([kind, text], i) => ({ id: String(i), kind, text })) };
+  const ask = (m: string) => analyseWithRules(m, agreement, painting, DEFAULT_RATES);
+  it.each([["Are you painting the hallway?", "additional"], ["Are you guys doing the hallway?", "additional"], ["Is the hallway included?", "additional"], ["Are you painting the baseboards?", "included"]])("answers %s", (m, is) => expect(ask(m).map((f) => f.classification)).toEqual([is]));
+  it.each(["Are you coming tomorrow?", "Are you parking in the driveway?", "Are you feeling better?"])("ignores %s", (m) => expect(ask(m)).toEqual([]));
+});
+
 describe("guardrails on any engine's answer", () => {
   const base = { text: "Paint the hallway", confidence: 99, reason: "ok", action: "none" as const, suggestedHours: null, suggestedMaterialsCents: null, basis: null };
   const guard = (f: object) => guardFindings([{ ...base, ...f } as never], LIVING, "Paint the hallway")[0];

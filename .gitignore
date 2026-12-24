@@ -5,3 +5,5 @@ node_modules
 *.tsbuildinfo
 next-env.d.ts
 test-artifacts
+test-results/
+playwright-report/

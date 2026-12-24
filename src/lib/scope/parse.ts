@@ -74,6 +74,7 @@ const CUE =
 const ADMIN =
   /\b(if you need|be home|call me|text me|email me|send (me|over|us)|let me know|confirm|invoice|receipt|e-?transfer|deposit|what time|when (are|will|can|do|would)|arriv(e|ing)|running late|parking|alarm|key|lock ?box|the dog|wifi|password|start (on|at|tomorrow|monday|tuesday|wednesday|thursday|friday)|come (at|by|over|tomorrow|earlier|later))\b/;
 const QUESTION = /^(what|when|where|who|which|did|have|has|are|was|were|why|is that|is it|do you (think|know|recommend))\b/;
+const ASSUMES = /^((so|and|wait|hey|hi|just checking)[, ]+)*(are|r|were) (you|u|we|they)\b.*\b(\w+ing|gonna)\b/;
 const PRAISE = /\b(looks?|looking|turned out|love|loving) (so |really |very |absolutely )?(great|good|amazing|fantastic|beautiful|nice|perfect|it|awesome)\b|^(thanks|thank you|great job|awesome|perfect|ok|okay|sounds good)\b/;
 const FINISH = /\b(you (guys )?missed|missed (a )?spots?|touch(ing)? ?-?ups?|streak(s|y)?|drip(s|ping|ped)?|uneven|patchy|show(s|ing)? through|peeling already|bubbl(e|es|ing)|roller marks?|lap marks?)\b/;
 const DROP = /\b(skip|leave out|don'?t (need|bother|worry about)|no longer (need|want)|cancel|take .{1,30} off the (list|job|quote)|instead of|(?<!don'?t )forget (about )?the|hold off on|not do|no need to|leave (the |our )?.{1,25} (as is|as it is|alone|the way))\b/;
@@ -106,7 +107,8 @@ export function splitAsks(message: string, pack: TradePack): Ask[] {
     const s = normalize(sentence).replace(/^[-*\d.)\s]+/, "");
     if (!s) continue;
     const c = concepts(s, pack);
-    const cue = CUE.test(s);
+    // "Are you painting the hallway?" asks whether it's covered. "Are you coming tomorrow?" doesn't.
+    const cue = CUE.test(s) || (has(c) && ASSUMES.test(s) && (c.actions.length > 0 || /\b(doing|covering|including)\b/.test(s)));
     const asksWork = cue || special(s) || isRemoval(s) || (c.actions.length > 0 && !QUESTION.test(s)) || (cueOpen && has(c));
     if (PRAISE.test(s) && !cue && !special(s)) continue;
     if (ADMIN.test(s) && !has(c)) continue;
@@ -180,8 +182,11 @@ function tidy(s: string) {
     .replace(/^(hi|hey|hello)( there| \w+)?[,!.]?\s+/i, "")
     .replace(/^(and|also|then|plus|so|oh|ok|okay|btw|by the way)[, ]+/i, "")
     .replace(/^(while you'?re (here|there|at it),?\s*)/i, "")
-    .replace(/^((can|could|would|will) (you|we)( guys)?( please| maybe| possibly)?( also| just)?\s+)/i, "")
+    .replace(/^((can|could|would|will) (you|we)( guys)?( please| maybe| possibly)?( also| just)?\s+(be )?)/i, "")
+    .replace(/^((are|were) (you|we|they)|(you|we)['\u2019]?re)( guys)?( also| still| just)?( (going to|gonna)( be)?)?\s+/i, "")
     .replace(/^(do you think you (can|could)|i was wondering if you could|is it possible to|would it be possible to|we'?d (also )?like( you)? to|i'?d (also )?like( you)? to|please|also)\s+/i, "")
-    .replace(/[\s?.!,]+$/, "").trim();
+    .replace(/[\s?.!,]+$/, "")
+    .replace(/^(?:is|are) (.+?) (?:also )?included$/i, "$1").replace(/^does (?:this|that|it|the (?:price|quote|job)) (?:also )?(?:include|cover) /i, "")
+    .replace(/,? (too|as well)$/i, "").trim();
   return t ? t[0].toUpperCase() + t.slice(1) : s.trim();
 }

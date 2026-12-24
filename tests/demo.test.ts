@@ -26,7 +26,7 @@ describe("the demo workspace", () => {
     expect(b.isDemo).toBe(true);
     const t = sumBook(book);
     for (const k of ["protectedCents", "atRiskCents", "givenAwayCents", "owingCents", "overdueCents"] as const) expect(t[k], k).toBeGreaterThan(0);
-    expect(new Set(alerts.map((a) => a.key.split(":")[0]))).toEqual(new Set(["requests", "quote", "co", "overdue", "cost", "deposit", "after"]));
+    expect(new Set(alerts.map((a) => a.key.split(":")[0]))).toEqual(new Set(["before", "requests", "quote", "co", "overdue", "cost", "deposit", "after"]));
     expect(book.some((f) => f.profit.forecastProfitCents < 0)).toBe(true);
   });
   it("exports a complete, readable job record", async () => {

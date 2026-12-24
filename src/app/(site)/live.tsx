@@ -31,7 +31,7 @@ export function Live() {
         <div className="no-bar -mx-5 mt-2.5 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0">{TRY.map((t, i) => <button key={t} onClick={() => setText(t)} aria-pressed={text === t} className={cx("min-h-9 rounded-md border px-3 text-sm whitespace-nowrap", text === t ? "border-lime-text/50 text-ink" : "text-muted hover:text-ink")}>{["Hallway and a hole", "The front door", "The baseboards"][i]}</button>)}</div>
         <div aria-live="polite" className="mt-5 grid min-h-40 content-start gap-4">
           {found.map((f, i) => <div key={`${f.text}${i}`} className={f.classification === "included" ? "scope-in py-2" : "scope-out py-2"}><div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"><h3>{f.text}</h3><ClassTag is={f.classification} /></div><p className="mt-1 text-sm text-soft">{f.reason}</p></div>)}
-          {!found.length ? <p className="text-muted">Type a request to check it.</p> : null}
+          {!found.length ? <p className="text-muted">{text.trim() ? "That doesn\u2019t sound like a request for work." : "Type a request to check it."}</p> : null}
         </div>
         {found.length ? <p className="mt-5 border-t pt-4">{outside.length ? worth ? <>Do it without asking, and you&apos;ve given away about <b className="text-amber-text">${worth}</b>.</> : "Ask or price it before you start." : "Already agreed. Nothing to charge."} <span className="text-sm text-muted">{worth ? "Based on $65 an hour and typical room sizes. " : ""}Runs in your browser, on a sample job.</span></p> : null}
       </div>
