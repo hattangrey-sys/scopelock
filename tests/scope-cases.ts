@@ -153,3 +153,37 @@ export const FINAL_CHECK: Case[] = [
   { on: BARE, say: "Would you guys do the kitchen for a bit extra?", want: ["additional"] },
   { on: BARE, say: "can you fix up the drywall by the outlet", want: ["potential|additional"] },
 ];
+
+/** Written after the last engine change, labelled before the first run, scored once. Never tuned against. */
+export const SECOND_CHECK: Case[] = [
+  { on: LIVING, say: "Are you painting the ceiling or is that separate?", want: ["additional"] },
+  { on: LIVING, say: "Is the hallway part of the price?", want: ["additional"] },
+  { on: LIVING, say: "Quick question, are the baseboards getting done?", want: ["included"] },
+  { on: LIVING, say: "My wife was hoping you could do the stairwell too", want: ["additional|potential"] },
+  { on: LIVING, say: "Hey we decided to go with a darker grey, hope that's ok", want: ["potential"] },
+  { on: LIVING, say: "Could you put up some crown moulding while you've got the ladder out?", want: ["additional|potential"] },
+  { on: LIVING, say: "Running 10 minutes late, key is under the mat", want: [] },
+  { on: LIVING, say: "The dining room is looking tired next to this. What would you charge to freshen it up?", want: ["additional"] },
+  { on: LIVING, say: "Can you help us shift the sofa and the bookcase before you start?", want: ["additional|potential", "additional|potential"] },
+  { on: LIVING, say: "There's a spot by the light switch where the old colour is showing through", want: ["unclear"] },
+  { on: LIVING, say: "Actually forget the baseboards, we're replacing them", want: ["potential|unclear"] },
+  { on: LIVING, say: "Do two coats on the walls please", want: ["included"] },
+  { on: LIVING, say: "Would you be able to paint inside the closet and touch up the trim?", want: ["additional|potential", "included|potential|unclear"] },
+  { on: LIVING, say: "Invoice received, thank you! I'll e-transfer tonight", want: [] },
+  { on: BARE, say: "Can you do the ceiling as well?", want: ["additional|potential"] },
+  { on: BARE, say: "The kids' room needs doing too, same white", want: ["additional"] },
+  { on: BARE, say: "Will the walls get primed first?", want: ["included|potential|unclear"] },
+  { on: HOUSE, say: "Are the ceilings included?", want: ["additional"] },
+  { on: HOUSE, say: "Can you do the baseboards in the bedrooms?", want: ["additional"] },
+  { on: HOUSE, say: "Just confirming you're doing both bathrooms", want: ["included"] },
+  { on: HOUSE, say: "Could you strip the wallpaper in the small bathroom and then paint it?", want: ["additional", "included|potential"] },
+  { on: HOUSE, say: "Can you pick up the paint for us? We didn't get a chance", want: ["additional|potential"] },
+  { on: HOUSE, say: "The garage could use a coat too, how much would that be?", want: ["additional"] },
+  { on: HOUSE, say: "Can you do the kitchen first?", want: ["included|unclear"] },
+  { on: KITCHEN, say: "Would you mind doing the insides of the cabinets?", want: ["additional|potential"] },
+  { on: KITCHEN, say: "Could you paint the kitchen walls while everything is taped off?", want: ["included"] }, // First labelled as extra by mistake: the agreement covers these walls.
+  { on: EXTERIOR, say: "Can you do the shed at the back as well?", want: ["additional"] },
+  { on: EXTERIOR, say: "Are you doing the garage door?", want: ["additional|potential"] },
+  { on: EXTERIOR, say: "Is rain going to be a problem on Thursday?", want: [] },
+  { on: LIVING, say: "Can you paint the radiator and the window frames?", want: ["additional|potential", "additional|potential"] },
+];

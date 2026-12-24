@@ -62,8 +62,8 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
       {month ? (
         <div className="overflow-hidden rounded-xl border"><div className="grid grid-cols-7 border-b bg-panel">{days.slice(0, 7).map((x) => <div key={x} className="px-1 py-2 text-center text-xs text-muted">{day(x, b, { weekday: "short" })}</div>)}</div>
           <div className="grid grid-cols-7">{days.map((x) => { const list = on(x), out = x.slice(0, 7) !== first.slice(0, 7); return (
-            <div key={x} className={`min-h-16 min-w-0 border-r border-b p-1 sm:min-h-28 sm:p-1.5 [&:nth-child(7n)]:border-r-0 ${out ? "opacity-45" : ""}`}>
-              <Link href={go(x, false)} aria-label={`${day(x, b)}, ${list.length} booked`} className={`grid size-7 place-items-center rounded-full text-sm ${x === now ? "bg-lime font-semibold text-lime-ink" : "text-soft hover:bg-raised"}`}>{Number(x.slice(8))}</Link>
+            <div key={x} className={`min-h-16 min-w-0 border-r border-b p-1 sm:min-h-28 sm:p-1.5 [&:nth-child(7n)]:border-r-0 ${out ? "bg-well" : ""}`}>
+              <Link href={go(x, false)} aria-label={`${day(x, b)}, ${list.length} booked`} className={`grid size-7 place-items-center rounded-full text-sm ${x === now ? "bg-lime font-semibold text-lime-ink" : out ? "text-muted hover:bg-raised" : "text-soft hover:bg-raised"}`}>{Number(x.slice(8))}</Link>
               <div className="mt-1 hidden gap-1 sm:grid">{list.slice(0, 3).map((r) => pill(r, true))}{list.length > 3 ? <Link href={go(x, false)} className="px-1 text-xs text-muted hover:text-ink">{list.length - 3} more</Link> : null}</div>
               <div className="mt-1 flex justify-center gap-1 sm:hidden" aria-hidden>{list.slice(0, 4).map((r) => <span key={r.a.id} className={`size-1.5 rounded-full ${bad.has(r.a.id) ? "bg-amber" : r.a.kind === "work" ? "bg-lime-text" : "bg-series-2"}`} />)}</div>
             </div>); })}</div></div>

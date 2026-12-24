@@ -187,6 +187,6 @@ function tidy(s: string) {
     .replace(/^(do you think you (can|could)|i was wondering if you could|is it possible to|would it be possible to|we'?d (also )?like( you)? to|i'?d (also )?like( you)? to|please|also)\s+/i, "")
     .replace(/[\s?.!,]+$/, "")
     .replace(/^(?:is|are) (.+?) (?:also )?included$/i, "$1").replace(/^does (?:this|that|it|the (?:price|quote|job)) (?:also )?(?:include|cover) /i, "")
-    .replace(/,? (too|as well)$/i, "").trim();
+    .replace(/^mind /i, "").replace(/,? while you['\u2019]?re (here|there|at it)$/i, "").replace(/,? (too|as well)$/i, "").trim();
   return t ? t[0].toUpperCase() + t.slice(1) : s.trim();
 }

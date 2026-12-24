@@ -64,7 +64,7 @@
   [data-theme="sun"] .btn-red { color: #fff; }
   .btn-sm { @apply min-h-9 rounded-md px-3 text-sm; }
   .field { @apply block w-full rounded-lg border border-line-strong bg-well px-3 py-2.5 text-base text-ink placeholder:text-muted focus:border-lime-text focus:outline-none sm:text-[0.94rem]; }
-  [data-theme="sun"] .field { background: #fff; }
+  [data-theme="sun"] .field { background-color: #fff; }
   select.field { @apply appearance-none bg-no-repeat pr-9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23889088' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-position: right 0.8rem center; }
   .field[aria-invalid="true"] { border-color: var(--red); }
   .panel { @apply rounded-xl border border-line bg-panel; box-shadow: var(--shadow); }

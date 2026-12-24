@@ -5,7 +5,7 @@ import * as sets from "../tests/scope-cases";
 /** Scores the live Claude engine on the labelled messages. Billed: one API call per message. */
 if (!process.env.ANTHROPIC_API_KEY) throw new Error("Set ANTHROPIC_API_KEY first.");
 const only = process.argv[2];
-for (const name of ["DEVELOPMENT", "HELD_OUT", "FINAL_CHECK"] as const) {
+for (const name of ["DEVELOPMENT", "HELD_OUT", "FINAL_CHECK", "SECOND_CHECK"] as const) {
   if (only && only !== name) continue;
   const cases = sets[name];
   let ok = 0, costly = 0, failed = 0;

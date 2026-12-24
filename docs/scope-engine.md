@@ -23,10 +23,13 @@ A message counts as right only if every piece of work in it was found and put in
 | Development (tuned against) | 27 | not meaningful | | 27/27 |
 | Held-out | 40 | **26/40 (65%)** | 5 | 40/40 |
 | Final check, written after those fixes | 30 | **26/30 (87%)** | 0 | 30/30 |
+| Second check, written after the last rule change | 30 | **26/30 (87%)** | 0 | not tuned against |
 
 Expect something like the 87% figure on new messages, not the last column: once a set has been used to fix
-the rules it stops being a fair test. One label in the held-out set was corrected after the first run
-("take the old rods down and put up the new ones" is one request, not two). All 97 messages were written for
+the rules it stops being a fair test. The second check scored 25/30 with one wrong label of mine: "paint the kitchen walls" was marked extra on a job
+that includes them. Its four real misses are left unfixed so it stays a fair measure:
+`npx tsx scripts/eval-rules.ts SECOND_CHECK`. One label in the held-out set was also corrected after the first run
+("take the old rods down and put up the new ones" is one request, not two). All 127 messages were written for
 this project. **None came from real customers.** Collecting real ones is the most useful next step.
 
 Known limits: painting vocabulary only, English only, and it reads words rather than meaning. Unusual
@@ -41,4 +44,4 @@ run against the real API**, because no key was available during the build. Befor
 ANTHROPIC_API_KEY=... npm run eval:claude
 ```
 
-That scores Claude on the same messages. It makes about 97 billed API calls.
+That scores Claude on the same messages. It makes about 127 billed API calls.
