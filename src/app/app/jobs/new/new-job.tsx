@@ -1,6 +1,6 @@
 "use client";
 import { Camera, Sparkles, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createJob, draftQuote } from "@/app/app/actions";
 import { PageHead } from "@/components/bits";
 import { bare, LinesEditor, ScopeEditor, Totals, withKeys, type ELine, type EScope, type Fmt } from "@/components/editors";
@@ -28,16 +28,24 @@ export function NewJob({ customers, fmt, rates, taxes, describe, customerId: pre
     if (!site) setSite(customers.find((c) => c.id === customerId)?.address ?? [fresh.address, fresh.city].filter(Boolean).join(", "));
     window.scrollTo({ top: 0 });
   };
-  const save = () => run(() => createJob({
+  // The save button is several screens below these boxes on a phone, so a refusal goes to the box it's about.
+  const top = useRef<HTMLElement>(null), [tried, setTried] = useState(false);
+  const save = async () => {
+    const saved = await create();
+    if (saved !== undefined) return;
+    setTried(true);
+    setTimeout(() => { const box = top.current?.querySelector<HTMLElement>("[aria-invalid=true]"); box?.scrollIntoView({ block: "center" }); box?.focus({ preventScroll: true }); }, 0);
+  };
+  const create = () => run(() => createJob({
     customerId: customerId === "new" || !customerId ? null : customerId, newCustomer: customerId === "new" ? fresh : null, name, siteAddress: site, description, startDate: start, scope: scope.map(({ kind, text }) => ({ kind, text })).filter((s) => s.text.trim()), lines: lines.map(bare), fileIds: files.map((f) => f.id),
   }), { done: "Quote saved", to: (id) => `/app/jobs/${id}/quote` });
 
   const who = (
     <section className="grid gap-4">
-      <Choice label="Customer" value={customerId} onChange={setCustomer} options={[...(customers.length ? [["", "Choose a customer"] as [string, string]] : []), ["new", "New customer"], ...customers.map((c) => [c.id, c.name] as [string, string])]} />
+      <Choice label="Customer" aria-invalid={(tried && !customerId) || undefined} value={customerId} onChange={setCustomer} options={[...(customers.length ? [["", "Choose a customer"] as [string, string]] : []), ["new", "New customer"], ...customers.map((c) => [c.id, c.name] as [string, string])]} />
       {customerId === "new" ? <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Name" value={fresh.name} onChange={(name) => setFresh({ ...fresh, name })} autoComplete="off" /><TextField label="Phone" type="tel" value={fresh.phone} onChange={(phone) => setFresh({ ...fresh, phone })} />
-        <TextField label="Email" type="email" value={fresh.email} onChange={(email) => setFresh({ ...fresh, email })} /><TextField label="Address" value={fresh.address} onChange={(address) => setFresh({ ...fresh, address })} />
+        <TextField label="Name" aria-invalid={(tried && !fresh.name.trim()) || undefined} value={fresh.name} onChange={(name) => setFresh({ ...fresh, name })} autoComplete="off" /><TextField label="Phone" type="tel" value={fresh.phone} onChange={(phone) => setFresh({ ...fresh, phone })} />
+        <TextField label="Email" type="email" aria-invalid={(tried && !!fresh.email.trim() && !/^\S+@\S+\.\S+$/.test(fresh.email.trim())) || undefined} value={fresh.email} onChange={(email) => setFresh({ ...fresh, email })} /><TextField label="Address" value={fresh.address} onChange={(address) => setFresh({ ...fresh, address })} />
       </div> : null}
     </section>);
 
@@ -65,8 +73,8 @@ export function NewJob({ customers, fmt, rates, taxes, describe, customerId: pre
         {draft.questions.length ? <ul className="mt-2 list-disc pl-5 text-amber-text">{draft.questions.map((q) => <li key={q}>{q}</li>)}</ul> : null}</div> : null}
       <div className="grid gap-10 lg:grid-cols-[1fr_19rem]">
         <div className="grid min-w-0 gap-10">
-          <section className="grid gap-4 sm:grid-cols-2">{who.props.children ? <div className="sm:col-span-2">{who}</div> : null}
-            <TextField label="Job name" value={name} onChange={setName} placeholder="Living room repaint" /><TextField label="Start date, if you know it" type="date" value={start} onChange={setStart} /><TextField className="sm:col-span-2" label="Job address" value={site} onChange={setSite} /></section>
+          <section ref={top} className="grid gap-4 sm:grid-cols-2">{who.props.children ? <div className="sm:col-span-2">{who}</div> : null}
+            <TextField label="Job name" aria-invalid={(tried && !name.trim()) || undefined} value={name} onChange={setName} placeholder="Living room repaint" /><TextField label="Start date, if you know it" type="date" value={start} onChange={setStart} /><TextField className="sm:col-span-2" label="Job address" value={site} onChange={setSite} /></section>
           <section><h2 className="mb-4 text-[1.2rem]!">What you&apos;re agreeing to</h2><ScopeEditor value={scope} onChange={setScope} /></section>
           <section><h2 className="mb-1 text-[1.2rem]!">Prices</h2><LinesEditor value={lines} onChange={setLines} fmt={fmt} rates={rates} allowOptional /></section>
         </div>

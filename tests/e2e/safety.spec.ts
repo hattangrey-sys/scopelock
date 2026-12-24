@@ -105,3 +105,14 @@ test("a slow connection shows that the tap was heard", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
   await expect(page.locator(".going")).toHaveCount(0);
 });
+
+test("saving a quote without a name goes back to the name, and keeps the work", async ({ page }) => {
+  await signUp(page, "Forgetful Painting"); await page.goto("/app/jobs/new");
+  await page.getByLabel("The work").fill("Paint the master and hallway walls, two coats.");
+  await page.getByRole("button", { name: "Draft the scope and price" }).click(); await page.getByRole("button", { name: "Save the quote" }).click();
+  await expect(page.getByText("Enter the customer's name.")).toBeVisible();
+  const name = page.getByLabel("Name", { exact: true });
+  await expect(name).toBeFocused(); await expect(name).toBeInViewport();
+  await page.keyboard.type("Casey Customer"); await page.getByRole("button", { name: "Save the quote" }).click();
+  await expect(page).toHaveURL(/\/quote$/); await expect(page.getByText(/master bedroom and hallway/).first()).toBeVisible();
+});
