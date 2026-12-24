@@ -8,6 +8,7 @@ import { endSession } from "@/lib/auth";
 import { verifyPassword } from "@/lib/crypto";
 import { read, write } from "@/lib/ctx";
 import { NotFoundError, UserError } from "@/lib/errors";
+import { today } from "@/lib/format";
 import * as f from "@/lib/forms";
 import { rateLimit } from "@/lib/rate-limit";
 import { draftScope } from "@/lib/scope/draft";
@@ -37,7 +38,7 @@ export const draftQuote = action(z.object({ description: z.string().trim().max(8
   });
   if (!d.description && !attachments.length) throw new UserError("Describe the work first.");
   await rateLimit("draft", user, 60, 3600);
-  const { run, ...draft } = await draftScope({ description: d.description, trade: business.trade, rates: business.rates, metric: business.units === "metric", attachments });
+  const { run, ...draft } = await draftScope({ description: d.description, trade: business.trade, rates: business.rates, metric: business.units === "metric", today: today(business.timezone), attachments });
   await write((c) => req.recordAiRun(c, "draft", run));
   return draft;
 });

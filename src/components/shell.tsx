@@ -1,7 +1,7 @@
 "use client";
 import { CalendarDays, ChartNoAxesColumn, CreditCard, FileText, Hammer, House, Images, LogOut, Menu, MessageSquareText, ScanSearch, Settings, Sun, Users, Moon } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logOut, setTheme } from "@/app/(account)/actions";
 import { Wordmark } from "./bits";
@@ -18,8 +18,30 @@ function useTheme(initial: string) {
   return { theme, flip: () => { const next = theme === "sun" ? "dark" : "sun"; set(next); document.documentElement.dataset.theme = next; void setTheme(next); } };
 }
 
+/**
+ * Where a tapped link is heading, until that page is on screen. The current page stays put meanwhile, because a placeholder
+ * would be held for at least 300 ms even when the page is ready in 80. A slow connection gets the bar at the top instead.
+ */
+function useGoing() {
+  const here = `${usePathname()}?${useSearchParams()}`, [going, setGoing] = useState<{ to: string; from: string } | null>(null);
+  useEffect(() => {
+    const click = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a");
+      if (!a?.href || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || !u.pathname.startsWith("/app") || (u.pathname === location.pathname && u.search === location.search)) return;
+      setGoing({ to: u.pathname, from: `${location.pathname}?${new URLSearchParams(location.search)}` });
+    };
+    document.addEventListener("click", click);
+    return () => document.removeEventListener("click", click);
+  }, []);
+  // If the page never arrives, stop claiming that it will.
+  useEffect(() => { if (!going) return; const t = setTimeout(() => setGoing(null), 20_000); return () => clearTimeout(t); }, [going]);
+  return going && going.from === here ? going.to : null;
+}
+
 export function Shell({ children, business, user, demo, theme: initial }: { children: React.ReactNode; business: string; user: string; demo: boolean; theme: string }) {
-  const path = usePathname(), [more, setMore] = useState(false);
+  const at = usePathname(), going = useGoing(), path = going ?? at, [more, setMore] = useState(false);
   const { theme, flip } = useTheme(initial);
   useEffect(() => setMore(false), [path]);
   const on = (href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
@@ -36,6 +58,7 @@ export function Shell({ children, business, user, demo, theme: initial }: { chil
     <Link href={href} aria-current={on(href) ? "page" : undefined} className={cx("flex flex-col items-center justify-center gap-1 text-[0.72rem] font-medium", on(href) ? "text-ink" : "text-muted")}><Icon size={21} className={on(href) ? "text-lime-text" : undefined} aria-hidden />{label}</Link>);
   return (
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15.5rem_1fr]">
+      {going ? <div role="status" className="going"><span className="sr-only">Loading</span></div> : null}
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-lime focus:px-4 focus:py-2 focus:text-lime-ink">Skip to content</a>
       <aside className="no-print sticky top-0 hidden h-dvh flex-col border-r bg-well px-3 py-5 lg:flex">
         <Link href="/app" className="px-3"><Wordmark /></Link>

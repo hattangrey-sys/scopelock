@@ -26,7 +26,7 @@ export function Document({ token, versionId, docId, d, status, expired, paid, lo
     <div>
       {approval && status !== "sent" && status !== "draft" ? <div role="status" className={`mb-5 rounded-xl border px-5 py-4 ${approval.action === "approved" ? "border-lime-text/50 bg-lime-wash" : "border-line-strong bg-panel"}`}>
         <h2 className="flex items-center gap-2">{approval.action === "approved" ? <Check size={20} className="text-lime-text" aria-hidden /> : null}{approval.action === "approved" ? "Approved" : "Declined"} by {approval.name}</h2>
-        <p className="mt-1 text-soft">{d.number} version {d.version}, {approval.when}. {approval.action === "approved" ? `Keep a copy for your records. ${businessName} can see your answer.` : `${businessName} can see your answer.`}</p>{approval.comment ? <p className="mt-1">“{approval.comment}”</p> : null}
+        <p className="mt-1 text-soft">{d.number} version {d.version}, {approval.when.replace(/\.$/, "")}. {approval.action === "approved" ? `Keep a copy for your records. ${businessName} can see your answer.` : `${businessName} can see your answer.`}</p>{approval.comment ? <p className="mt-1">“{approval.comment}”</p> : null}
         {fresh && more ? <p className="mt-2 text-sm font-medium">There&apos;s another document waiting for you above.</p> : null}</div> : null}
       {status === "draft" ? <p className="mb-5 rounded-xl border border-line-strong bg-panel px-5 py-4">{businessName} is updating this {what}. You&apos;ll be able to answer once the new version is sent.</p> : null}
       {expired ? <p className="mb-5 rounded-xl border border-amber bg-amber-wash px-5 py-4">This quote has expired, so it can&apos;t be approved. Ask {businessName} for an updated one.</p> : null}

@@ -29,12 +29,13 @@ export default async function Today() {
 
   if (!book.length) return (
     <div className="mx-auto max-w-3xl">
-      <PageHead title={`Welcome, ${d.user.split(" ")[0]}`} sub="Three steps, and the next surprise request pays for itself." />
+      <PageHead title={`Welcome, ${d.user.split(" ")[0]}`} sub="Describe a job in a sentence or two, and you'll have a quote to check in seconds." />
+      <Link href="/app/jobs/new" className="btn btn-lime mb-9">Start your first quote<ArrowRight size={17} aria-hidden /></Link>
+      <h2 className="mb-4 text-[1.2rem]!">How it protects you</h2>
       <ol className="grid gap-5">
         {[["Write down what you're agreeing to", "Describe a job in a sentence or two. ScopeLock drafts the scope and a price at your rates, and you edit both."], ["Get it approved", "Your customer opens a private link and approves it by name. No account needed."], ["Check anything new they ask for", "Paste their text. You'll see whether it was agreed, the line that says so, and a change order ready to price."]].map(([t, x], i) => (
-          <li key={t} className={`${i < 2 ? "scope-in" : "scope-out"} py-2`}><h2>{t}</h2><p className="mt-1 text-soft">{x}</p></li>))}
+          <li key={t} className={`${i < 2 ? "scope-in" : "scope-out"} py-2`}><h3>{t}</h3><p className="mt-1 text-soft">{x}</p></li>))}
       </ol>
-      <Link href="/app/jobs/new" className="btn btn-lime mt-8">Start your first quote<ArrowRight size={17} aria-hidden /></Link>
     </div>);
 
   return (

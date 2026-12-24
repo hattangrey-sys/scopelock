@@ -13,7 +13,8 @@ type Quote = typeof schema.quotes.$inferSelect;
 type ChangeOrder = typeof schema.changeOrders.$inferSelect;
 export type DocType = "quote" | "change_order" | "invoice";
 
-const join = (...xs: (string | null)[]) => xs.filter(Boolean).join(", ");
+/** A province on its own isn't an address, so it's left off until there's a street or a city. */
+const place = (x: { address: string | null; city: string | null; region: string | null; postalCode: string | null }) => (x.address || x.city ? [x.address, x.city, x.region, x.postalCode].filter(Boolean).join(", ") : "");
 const locked = "This was approved, so it can't be changed. Use a change order for anything new.";
 
 export function snapshotBase(ctx: Ctx, job: Job, customer: Customer) {
@@ -21,10 +22,10 @@ export function snapshotBase(ctx: Ctx, job: Job, customer: Customer) {
   return {
     issuedOn: today(b.timezone, ctx.at), currency: b.currency, locale: b.locale,
     business: {
-      name: b.name, email: b.email, phone: b.phone, address: join(b.address, b.city, b.region, b.postalCode), taxNumber: b.taxNumber,
+      name: b.name, email: b.email, phone: b.phone, address: place(b), taxNumber: b.taxNumber,
       brandColor: b.brandColor, logoFileId: b.logoFileId,
     },
-    customer: { name: customer.name, email: customer.email, phone: customer.phone, address: join(customer.address, customer.city, customer.region, customer.postalCode) },
+    customer: { name: customer.name, email: customer.email, phone: customer.phone, address: place(customer) },
     job: { number: docNumber("job", job.number), name: job.name, siteAddress: job.siteAddress },
   };
 }

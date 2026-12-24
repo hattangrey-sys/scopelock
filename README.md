@@ -109,6 +109,7 @@ links, old versions, lost connection, Claude failing, and accessibility on every
 
 - One login per business. Crew can be scheduled but can't sign in.
 - The checker knows painting, in English. Expect it to miss or misjudge about 1 message in 8. The contractor always decides.
+- The quote drafter is right on about 7 descriptions in 8, measured on 16 it hadn't seen. Check rooms and sizes before sending.
 - Accuracy was measured on messages written for this project, not real ones.
 - Claude has only been tested against a stand-in, never the live service.
 - Photos sit in PostgreSQL. Move them to object storage before heavy use.

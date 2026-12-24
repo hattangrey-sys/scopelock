@@ -1,4 +1,5 @@
 import "server-only";
+import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { UserError } from "./errors";
@@ -19,6 +20,11 @@ export function action<S extends z.ZodType, T>(schema: S, fn: (input: z.output<S
   return async (raw: z.input<S>): Promise<Result<T>> => {
     const parsed = schema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check what you entered." };
-    try { return { ok: true, data: await fn(parsed.data) }; } catch (e) { return failure(e); }
+    try {
+      const data = await fn(parsed.data);
+      // Sends the current screen's new data back with the answer, and stops Back from showing a page from before the change.
+      refresh();
+      return { ok: true, data };
+    } catch (e) { return failure(e); }
   };
 }

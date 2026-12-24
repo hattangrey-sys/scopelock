@@ -35,9 +35,10 @@ export async function quoteJob(page: Page) {
   await page.keyboard.type("Hallway painting, walls and trim");
   await page.getByRole("button", { name: "Save the quote" }).click();
   await expect(page).toHaveURL(/\/app\/jobs\/[\w-]+\/quote/);
-  await page.getByRole("button", { name: "Make it ready to approve" }).click();
-  await sheet(page).getByRole("button", { name: "Yes, make it available" }).click();
-  await page.getByRole("button", { name: "Send the link" }).click();
+  await page.getByRole("button", { name: "Send this quote" }).click();
+  await sheet(page).getByRole("button", { name: "Yes, continue" }).click();
+  // The message to the customer opens by itself.
+  await expect(sheet(page).getByRole("heading", { name: /^Send to/ })).toBeVisible();
   const text = await sheet(page).getByRole("textbox").inputValue();
   const link = /https?:\/\/\S+\/p\/\S+/.exec(text)![0].replace(/[.,)]+$/, "");
   await sheet(page).getByRole("button", { name: "Close" }).click();

@@ -24,7 +24,7 @@ export function NewJob({ customers, fmt, rates, taxes, describe, customerId: pre
     const d = await run(() => draftQuote({ description, fileIds: files.map((f) => f.id) }), { stay: true });
     if (!d) return;
     setScope(withKeys([...d.included.map((text) => ({ kind: "included" as const, text })), ...d.excluded.map((text) => ({ kind: "excluded" as const, text })), ...d.conditions.map((text) => ({ kind: "condition" as const, text })), ...d.assumptions.map((text) => ({ kind: "assumption" as const, text }))]));
-    setLines(withKeys(d.lines)); setName(d.jobName); setDraft({ note: d.note, questions: d.questions, engine: d.engine });
+    setLines(withKeys(d.lines)); setName(d.jobName); if (d.startDate) setStart(d.startDate); setDraft({ note: d.note, questions: d.questions, engine: d.engine });
     if (!site) setSite(customers.find((c) => c.id === customerId)?.address ?? [fresh.address, fresh.city].filter(Boolean).join(", "));
     window.scrollTo({ top: 0 });
   };

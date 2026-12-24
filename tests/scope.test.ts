@@ -75,7 +75,8 @@ describe("turning a description into a quote", () => {
     expect(d.included.join(" ")).toMatch(/two bathrooms/);
     expect(d.included.join(" ")).not.toMatch(/ceiling/i);
     expect(d.excluded).toContain("Ceiling painting");
-    expect(d.assumptions.join(" ")).toMatch(/3,750 sq ft.*Measure/);
+    expect(d.assumptions.join(" ")).toMatch(/3,750 sq ft/);
+    expect(d.questions.join(" ")).toMatch(/3,750 sq ft.*Measure/);
     expect(d.lines.map((l) => l.kind)).toEqual(["labour", "material", "material"]);
   });
   it("uses stated prices exactly and lists every exclusion", () => {

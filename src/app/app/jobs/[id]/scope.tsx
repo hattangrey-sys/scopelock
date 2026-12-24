@@ -13,7 +13,7 @@ function nextStep(d: JobData): { title: string; body: string; href?: string; act
   const open = f.items.filter((i) => i.decision === "pending" && i.classification !== "included");
   const draftCo = f.changeOrders.find((c) => c.status === "draft"), sentCo = f.changeOrders.find((c) => c.status === "sent");
   if (f.job.status === "cancelled") return { title: "This job is cancelled", body: "Its record is kept, and you can still export it." };
-  if (f.quote.status === "draft") return { title: "Send the quote", body: "Check the scope and price, then make it ready for your customer to approve.", href: `${base}/quote`, action: "Open the quote" };
+  if (f.quote.status === "draft") return { title: "Send the quote", body: "Check the scope and price, then send it to your customer to approve.", href: `${base}/quote`, action: "Open the quote" };
   if (f.quote.status === "declined") return { title: "The quote was declined", body: "Revise it and send a new version if they're still interested.", href: `${base}/quote`, action: "Revise the quote" };
   if (f.quote.status === "sent") return { title: "Waiting for approval", body: `Don't start until ${f.customer.name} approves the quote.`, href: `${base}/quote`, action: "View the quote" };
   if (open.length) return { title: `Decide on ${plural(open.length, "request")}`, body: "Your customer asked for work that may be outside the agreement.", href: `${base}?tab=requests`, action: "Review" };

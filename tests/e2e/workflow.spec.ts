@@ -27,9 +27,9 @@ test("from a new customer to a paid invoice", async ({ page, browser }, info) =>
 
   await page.getByRole("button", { name: "Price it" }).first().click();
   await expect(page).toHaveURL(/\/change\//);
-  await page.getByRole("button", { name: "Make it ready to approve" }).click();
-  await sheet(page).getByRole("button", { name: "Yes, make it available" }).click();
-  await expect(page.getByRole("button", { name: "Send the link" })).toBeVisible();
+  await page.getByRole("button", { name: "Send this change order" }).click();
+  await sheet(page).getByRole("button", { name: "Yes, continue" }).click();
+  await expect(sheet(page).getByRole("heading", { name: /^Send to/ })).toBeVisible();
 
   // Unapproved work can't be invoiced.
   await page.goto(`/app/jobs/${id}?tab=money`);
@@ -56,8 +56,10 @@ test("from a new customer to a paid invoice", async ({ page, browser }, info) =>
   expect(total).toBeCloseTo(after, 2);
   await sheet(page).getByRole("button", { name: /^Create/ }).click();
   await expect(page).toHaveURL(/\/app\/invoices\//);
-  await page.getByRole("button", { name: "Make it ready to pay" }).click();
-  await sheet(page).getByRole("button", { name: "Yes, make it available" }).click();
+  await page.getByRole("button", { name: "Send this invoice" }).click();
+  await sheet(page).getByRole("button", { name: "Yes, continue" }).click();
+  await expect(sheet(page).getByRole("heading", { name: /^Send to/ })).toBeVisible();
+  await sheet(page).getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("button", { name: "Record a payment" })).toBeVisible();
 
   const pdf = await page.request.get((await page.getByRole("link", { name: "PDF" }).getAttribute("href"))!);

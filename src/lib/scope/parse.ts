@@ -11,6 +11,8 @@ export type Concepts = {
   coats: number | null;
   wholeHome: boolean;
   otherRoom: boolean;
+  /** Which one, when a home has several: "guest", "ensuite". */
+  which: string[];
   /** "three bedrooms" in an agreement, or "the fourth bedroom" in a request. */
   roomCount: number | null;
 };
@@ -24,12 +26,21 @@ export const toNumber = (w: string) => NUMBER_WORDS[w] ?? Number(w);
 const ORDINAL_COAT: Record<string, number> = { second: 2, third: 3, "3rd": 3, "2nd": 2, fourth: 4, "4th": 4 };
 
 export const normalize = (s: string) =>
-  s.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, ", ").replace(/\s+/g, " ").trim();
+  s.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, ", ").replace(/\bw\/o\b/g, "without").replace(/\bw\/ ?/g, "with ")
+    .replace(/\b(bd ?rm|bed ?rm)(s?)\b\.?/g, "bedroom$2").replace(/\bbath ?rm(s?)\b\.?/g, "bathroom$1").replace(/\brm(s?)\b\.?/g, "room$1").replace(/\s+/g, " ").trim()
+    // "The master bath" and "the master", the way painters say them.
+    .replace(/\bbath(s?)\b(?! ?-?(?:rooms?|tubs?|mats?|towels?|fans?|vanit))/g, "bathroom$1")
+    .replace(/\b(?:(master|guest)|((?:the|our|my) )(primary))(?: suite)?(?=$| ?[.,;:&+?!]| (?:and|or|too|as|also|plus|walls?|ceilings?|trim|baseboards?|doors?|two|with|in|is|on|for|only|included|part|painted|done|needs?)\b)/g, "$2$1$3 bedroom");
 
 const matches = (dict: Record<string, RegExp>, s: string) => Object.keys(dict).filter((k) => dict[k].test(s));
 
 /** "the crack over the window" is about the crack: drop the landmark when something else is named. */
-const LANDMARK = /\b(next to|beside|by|over|above|below|under|underneath|behind|near|around|between|(from )?where) (the |my |our |your |those |all the )?((new|fresh|freshly painted|old|front|back|side|big|small|main|kitchen|bathroom|living room|left|right|other) ){0,2}[\w-]+/g;
+const LANDMARK = /\b(next to|beside|by|over|above|below|under|underneath|behind|near|around|between|(from )?where) (the |my |our |your |those |all the )?((new|fresh|freshly painted|old|front|back|side|big|small|main|kitchen|bathroom|bedroom|closet|garage|hallway|pantry|living room|left|right|other) ){0,2}[\w-]+/g;
+/** "The ensuite" isn't "the powder room", though both are bathrooms. */
+const WHICH: Record<string, RegExp> = {
+  master: /\b(master|primary|principal)\b/, guest: /\b(guest|spare)\b/, kids: /\b(kids?'?s?|child(ren)?'?s?|sons?'?s?|daughters?'?s?|boys?'?s?|girls?'?s?)\b(?= (bed|bath|wash)?rooms?)/, nursery: /\b(nursery|baby'?s? room)\b/,
+  ensuite: /\ben-?suites?\b/, powder: /\bpowder rooms?\b/, basement: /\bbasement (bed|bath|wash)rooms?\b/,
+};
 const ORDINALS: Record<string, number> = { second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, fifth: 5, "5th": 5 };
 
 export function concepts(raw: string, pack: TradePack): Concepts {
@@ -44,6 +55,8 @@ export function concepts(raw: string, pack: TradePack): Concepts {
   if (surfaces.includes("texture") && surfaces.includes("ceiling")) surfaces = surfaces.filter((x) => x !== "ceiling");
   if (/\bwater (damage|stains?)\b/.test(s)) surfaces = surfaces.filter((x) => x !== "ceiling" && x !== "walls");
   let areas = matches(pack.areas, s);
+  // "The crack over the closet door" is in the room, not in the closet.
+  if (/\b(over|above|by|beside|next to|behind|near|around|under|below) (the |my |our |that )?(\w+ )?(closet|pantry)\b/.test(s)) areas = areas.filter((a) => a !== "closet");
   // "the bedroom closet" is the closet; "bathroom vanity" stays a cabinet in the bathroom.
   if (areas.includes("closet") && areas.length > 1 && /\b\w+ closets?\b/.test(s)) areas = ["closet"];
   // "hole near the entrance" locates the hole; it isn't a request to do the entrance.
@@ -55,7 +68,7 @@ export function concepts(raw: string, pack: TradePack): Concepts {
   const coat = new RegExp(`\\b(?:${NUM}|(second|third|fourth|2nd|3rd|4th)) (?:\\w+ )?coats?\\b`).exec(s);
   const rooms = new RegExp(`\\b(?:${NUM}|(second|2nd|third|3rd|fourth|4th|fifth|5th)) (?:\\w+ )?(?:bed ?-?rooms?|bath ?-?rooms?|washrooms?|closets?)\\b`).exec(s);
   return {
-    areas, surfaces, actions,
+    areas, surfaces, actions, which: matches(WHICH, s),
     roomCount: rooms ? (rooms[1] ? toNumber(rooms[1]) : ORDINALS[rooms[2]]) : null,
     quantity: qty ? toNumber(qty[1]) : /\b(a|the|that|this) (\w+ )?(hole|crack|dent|door|closet|wall|window)\b/.test(s) ? 1 : null,
     size: /\b(large|big|huge|major|major-ish|fist-sized|massive|significant|sizeable|extensive)\b/.test(s) ? "large"
@@ -94,6 +107,8 @@ const PRONOUN = /\b(it|that|this|those|these|them|ones?)\b/;
 const REMARK = /^(it|they|that|this|there|the .{1,40}?|my .{1,30}?|our .{1,30}?)(['\u2019]?(s|re)\b| (is|are|was|were|looks?|feels?|seems?|has|have)\b)/;
 const has = (c: Concepts) => c.areas.length > 0 || c.surfaces.length > 0 || c.wholeHome || c.otherRoom;
 const special = (s: string) => isFinishIssue(s) || isColourChange(s) || isExtraCoat(s) || isSupply(s);
+
+const PAINTED = new Set(["walls", "ceiling", "trim", "baseboards", "crown", "casings", "doors", "cabinets", "railing", "siding", "shutters", "fireplace"]);
 
 /** Splits a message into separate pieces of requested work, dropping thanks, scheduling and plain questions. */
 export function splitAsks(message: string, pack: TradePack): Ask[] {
@@ -170,21 +185,26 @@ export function splitAsks(message: string, pack: TradePack): Ask[] {
       if (i > 0 || p.c.actions.length) lastAction = p.c.actions;
       if (p.c.areas.length) lastArea = p.c.areas;
       // "walls baseboards" style lists inside one fragment stay together; the engine reports the least-covered one.
-      out.push({ text: tidy(p.text), concepts: p.c, vague: false });
+      const text = tidy(p.text);
+      // "...and the ceilings" becomes a title that makes sense on its own.
+      out.push({ text: p.c.actions[0] === "paint" && p.c.surfaces.every((x) => PAINTED.has(x)) && /^(the|my|our) [\w -]{3,40}$/i.test(text) && !concepts(text, pack).actions.length ? `Paint ${text[0].toLowerCase()}${text.slice(1)}` : text, concepts: p.c, vague: false });
     });
   }
+  // "There's a big hole behind the door", and nothing else, is still asking about the hole.
+  if (!out.length && remark && ["damage", "rot"].some((x) => remark!.c.surfaces.includes(x))) out.push({ text: tidy(remark.text), concepts: { ...remark.c, actions: ["repair"] }, vague: false });
   return out;
 }
 
 function tidy(s: string) {
   const t = s
     .replace(/^\s*[-*\u2022]\s*/, "")
-    .replace(/^(hi|hey|hello)( there| \w+)?[,!.]?\s+/i, "")
+    .replace(/^(hi|hey|hello)(( there)?|( \w+)(?=[,!.]))[,!.]?\s+/i, "")
     .replace(/^(and|also|then|plus|so|oh|ok|okay|btw|by the way)[, ]+/i, "")
     .replace(/^(while you'?re (here|there|at it),?\s*)/i, "")
-    .replace(/^((can|could|would|will) (you|we)( guys)?( please| maybe| possibly)?( also| just)?\s+(be )?)/i, "")
+    .replace(/^((can|could|would|will) (you|u|ya|we)( guys)?( please| maybe| possibly)?( also| just)?\s+(be )?)/i, "")
     .replace(/^((are|were) (you|we|they)|(you|we)['\u2019]?re)( guys)?( also| still| just)?( (going to|gonna)( be)?)?\s+/i, "")
     .replace(/^(do you think you (can|could)|i was wondering if you could|is it possible to|would it be possible to|we'?d (also )?like( you)? to|i'?d (also )?like( you)? to|please|also)\s+/i, "")
+    .replace(/^there['\u2019]?s (also )?(an? |some )?/i, "").replace(/^do (?=(the|my|our) )/i, "Paint ")
     .replace(/[\s?.!,]+$/, "")
     .replace(/^(?:is|are) (.+?) (?:also )?included$/i, "$1").replace(/^does (?:this|that|it|the (?:price|quote|job)) (?:also )?(?:include|cover) /i, "")
     .replace(/^mind /i, "").replace(/,? while you['\u2019]?re (here|there|at it)$/i, "").replace(/,? (too|as well)$/i, "").trim();

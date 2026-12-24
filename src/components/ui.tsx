@@ -15,7 +15,8 @@ export function Toasts({ children }: { children: ReactNode }) {
   const [list, setList] = useState<Toast[]>([]);
   const add = useCallback((text: string, bad?: boolean) => {
     const id = Date.now() + Math.random();
-    setList((l) => [...l.slice(-2), { id, text, bad }]);
+    // A new confirmation replaces the last one. Problems stay until they time out or are dismissed.
+    setList((l) => [...l.filter((t) => t.bad).slice(-1), { id, text, bad }]);
     setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), bad ? 8000 : 3500);
   }, []);
   return (
@@ -34,7 +35,7 @@ export function Toasts({ children }: { children: ReactNode }) {
   );
 }
 
-/** Runs a server action: shows errors, then refreshes the page's data or moves on. */
+/** Runs a server action: shows errors, then moves on if asked. The action itself refreshes the data on screen. */
 export function useAct() {
   const router = useRouter(), toast = useToast();
   const [busy, setBusy] = useState(false), [pending, start] = useTransition();
@@ -45,7 +46,7 @@ export function useAct() {
       if (!r.ok) { toast(r.error, true); return undefined; }
       if (opts?.done) toast(opts.done);
       const to = typeof opts?.to === "function" ? opts.to(r.data) : opts?.to;
-      if (!opts?.stay) start(() => { if (to) router.push(to); router.refresh(); });
+      if (to && !opts?.stay) start(() => router.push(to));
       return (r.data ?? (true as unknown)) as T;
     } catch (e) {
       if (typeof (e as { digest?: string })?.digest === "string" && (e as { digest: string }).digest.startsWith("NEXT_")) throw e;

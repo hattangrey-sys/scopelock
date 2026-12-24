@@ -46,7 +46,7 @@ test("a revised quote can't be approved from an old page", async ({ page, browse
   const { link } = await quoteJob(page), their = await customer(browser, link);
   await their.getByRole("checkbox").last().check(); await their.getByLabel("Type your full name").first().fill("Casey Customer");
   await page.getByRole("button", { name: "Revise it" }).click(); await page.getByLabel("Discount").fill("50");
-  await page.getByRole("button", { name: "Save and preview" }).click(); await page.getByRole("button", { name: "Make it ready to approve" }).click(); await sheet(page).getByRole("button", { name: "Yes, make it available" }).click();
+  await page.getByRole("button", { name: "Save and preview" }).click(); await page.getByRole("button", { name: "Send this quote" }).click(); await sheet(page).getByRole("button", { name: "Yes, continue" }).click();
   await expect(page.getByText(/Version 2/i).first()).toBeVisible();
   await their.getByRole("button", { name: /^Approve/ }).click();
   await expect(their.getByRole("alert").filter({ hasText: /\w/ })).toBeVisible(); await expect(their.getByText(/Approved by/)).toHaveCount(0);
@@ -94,4 +94,14 @@ test("the checker on the front page works before you sign up", async ({ page }) 
   await expect(page.getByText("Nothing to charge.")).toBeVisible();
   await page.getByLabel("Then the customer texts you").fill("Could you paint the ceiling as well?");
   await expect(page.getByText("Extra work", { exact: true })).toBeVisible();
+});
+
+test("a slow connection shows that the tap was heard", async ({ page }) => {
+  await signUp(page, "Slow Painting");
+  await page.route("**/app/customers**", async (r) => { await new Promise((done) => setTimeout(done, 1500)); await r.continue().catch(() => {}); });
+  const link = page.getByRole("navigation", { name: "Main" }).first().getByRole("link", { name: "Customers" });
+  await link.click();
+  await expect(page.locator(".going")).toBeAttached(); await expect(link).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
+  await expect(page.locator(".going")).toHaveCount(0);
 });

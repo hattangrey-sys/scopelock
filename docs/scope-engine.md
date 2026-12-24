@@ -26,7 +26,7 @@ A message counts as right only if every piece of work in it was found and put in
 | Second check, written after the last rule change | 30 | **26/30 (87%)** | 0 | not tuned against |
 
 Expect something like the 87% figure on new messages, not the last column: once a set has been used to fix
-the rules it stops being a fair test. The second check scored 25/30 with one wrong label of mine: "paint the kitchen walls" was marked extra on a job
+the rules it stops being a fair test. The second check first scored 25/30 with one wrong label of mine: "paint the kitchen walls" was marked extra on a job
 that includes them. Its four real misses are left unfixed so it stays a fair measure:
 `npx tsx scripts/eval-rules.ts SECOND_CHECK`. One label in the held-out set was also corrected after the first run
 ("take the old rods down and put up the new ones" is one request, not two). All 127 messages were written for
@@ -34,6 +34,20 @@ this project. **None came from real customers.** Collecting real ones is the mos
 
 Known limits: painting vocabulary only, English only, and it reads words rather than meaning. Unusual
 phrasing tends to come back as "Unclear", or not be picked up at all. The screen lets you add an item by hand.
+
+## Drafting a quote from a description
+
+The built-in estimator (`src/lib/scope/describe.ts`, then `draft.ts`) reads rooms, surfaces, coats, sizes, exclusions, who supplies the
+paint, the start date, and any hours or prices already decided. A draft counts as right only if all of those are right.
+
+| Set | Descriptions | First score | Now |
+|---|--:|--:|--:|
+| Written the way painters type (`tests/draft-cases.ts`) | 24 | **5/24** with the first version | 24/24 |
+| Fresh check, written after the rewrite | 16 | **14/16 (88%)** | 16/16 |
+| Ways of naming one or two rooms (`tests/draft-rooms.test.ts`) | 480 | 428/480 | 480/480 |
+
+The 14/16 is the one to expect on new wording, on a small sample. Anything read but not priced is listed for the contractor above the
+draft, and nothing is sent until they have checked it.
 
 ## Claude
 

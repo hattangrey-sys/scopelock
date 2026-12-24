@@ -1,6 +1,6 @@
 "use client";
 import { Download, Plus, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { saveChangeOrder, saveQuote, voidChangeOrder } from "@/app/app/actions";
 import { bare, key, LinesEditor, ScopeEditor, TaxPicker, Totals, withKeys, type Fmt } from "@/components/editors";
 import { SendMessage, type Recipient } from "@/components/share";
@@ -9,8 +9,18 @@ import type { ScopeKind } from "@/db/schema";
 import { lineAmount, type PricedLine } from "@/lib/money";
 import type { RateSettings, TaxLine } from "@/lib/settings";
 
+/** Set when a document has just been published, so the message to the customer opens by itself on the next screen. */
+let publishedAt = 0;
+export const justPublished = () => { publishedAt = Date.now(); };
+
 export function DocumentTools({ pdf, link, to, subject, body }: { pdf: string | null; link: string | null; to: Recipient; subject: string; body: string }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!link || Date.now() - publishedAt > 15_000) return;
+    publishedAt = 0;
+    const t = setTimeout(() => setOpen(true), 50);
+    return () => clearTimeout(t);
+  }, [link]);
   if (!pdf && !link) return null;
   return (
     <>
@@ -32,11 +42,11 @@ export function QuoteEditor({ jobId, customer, fmt, rates, defaultTaxes, locked,
   const [scope, setScope] = useState(() => withKeys(initial.scope)), [lines, setLines] = useState(() => withKeys(initial.lines.map((l) => ({ ...l }))));
   const [q, setQ] = useState(initial), set = (p: Partial<typeof q>) => setQ({ ...q, ...p });
   const save = async (send: boolean) => {
-    const r = await run(() => saveQuote({ jobId, send, scope: scope.map(({ kind, text }) => ({ kind, text })).filter((s) => s.text.trim()), quote: { lines: lines.map(bare), discountCents: q.discountCents, taxes: q.taxes, depositCents: q.depositCents, notes: q.notes, terms: q.terms, validUntil: q.validUntil } }), { done: send ? "Ready for your customer. Now send them the link." : "Saved" });
-    if (r !== undefined) setEditing(false);
+    const r = await run(() => saveQuote({ jobId, send, scope: scope.map(({ kind, text }) => ({ kind, text })).filter((s) => s.text.trim()), quote: { lines: lines.map(bare), discountCents: q.discountCents, taxes: q.taxes, depositCents: q.depositCents, notes: q.notes, terms: q.terms, validUntil: q.validUntil } }), { done: send ? undefined : "Saved" });
+    if (r !== undefined) { if (send) justPublished(); setEditing(false); }
     return r;
   };
-  const publish = <Confirm label={status === "draft" ? "Make it ready to approve" : "Send this version"} className="btn btn-lime w-full" disabled={busy} title="Send this quote?" confirm="Yes, make it available" body={<p>{customer} will be able to read and approve this exact version on their private page. You&apos;ll get a link to send them.</p>} onConfirm={async () => (await save(true)) === undefined ? undefined : true} />;
+  const publish = <Confirm label="Send this quote" className="btn btn-lime w-full" disabled={busy} title="Send this quote?" confirm="Yes, continue" body={<p>{customer} will be able to read and approve this exact version on their private page. Next, you&apos;ll send them the link from your own phone or email.</p>} onConfirm={async () => (await save(true)) === undefined ? undefined : true} />;
   if (!editing) return (
     <div><div className="mb-6 flex flex-wrap gap-2">{status === "draft" ? <div>{publish}</div> : null}{tools}{locked ? null : <button className="btn btn-line" onClick={() => setEditing(true)}>{status === "draft" ? "Edit" : "Revise it"}</button>}</div>
       <div className="mx-auto max-w-3xl">{children}</div>
@@ -63,11 +73,11 @@ export function ChangeOrderEditor({ jobId, id, status, sentBefore, customer, fmt
   const [free, setFree] = useState(initialFree), [c, setC] = useState(initial), [days, setDays] = useState(String(initial.daysImpact)), set = (p: Partial<typeof c>) => setC({ ...c, ...p });
   const gross = lines.reduce((t, l) => t + lineAmount(l.quantity, l.unitPriceCents), 0), discount = free ? Math.max(0, gross) : c.discountCents;
   const save = async (send: boolean) => {
-    const r = await run(() => saveChangeOrder({ id, jobId, send, changeOrder: { title: c.title, reason: c.reason, scope: scope.map((s) => s.text), lines: lines.map(bare), discountCents: discount, taxes: c.taxes, daysImpact: Number(days) || 0 } }), { done: send ? "Ready for your customer. Now send them the link." : "Saved", to: (x) => `/app/jobs/${jobId}/change/${x}` });
-    if (r !== undefined) setEditing(false);
+    const r = await run(() => saveChangeOrder({ id, jobId, send, changeOrder: { title: c.title, reason: c.reason, scope: scope.map((s) => s.text), lines: lines.map(bare), discountCents: discount, taxes: c.taxes, daysImpact: Number(days) || 0 } }), { done: send ? undefined : "Saved", to: (x) => `/app/jobs/${jobId}/change/${x}` });
+    if (r !== undefined) { if (send) justPublished(); setEditing(false); }
     return r;
   };
-  const publish = <Confirm label="Make it ready to approve" className="btn btn-lime w-full" disabled={busy} title="Send this change order?" confirm="Yes, make it available" body={<p>{customer} will be able to read and approve this exact version on their private page. The job total changes only if they approve it.</p>} onConfirm={async () => (await save(true)) === undefined ? undefined : true} />;
+  const publish = <Confirm label="Send this change order" className="btn btn-lime w-full" disabled={busy} title="Send this change order?" confirm="Yes, continue" body={<p>{customer} will be able to read and approve this exact version on their private page. The job total changes only if they approve it. Next, you&apos;ll send them the link.</p>} onConfirm={async () => (await save(true)) === undefined ? undefined : true} />;
   const open = status === "draft" || status === "sent" || status === "declined";
   const cancel = id && open ? <Confirm label="Cancel this change order" className="btn btn-quiet" tone="red" title="Cancel this change order?" confirm="Cancel it" body="Your customer won't be able to approve it any more. The requests on it go back to undecided." onConfirm={() => run(() => voidChangeOrder({ id }), { done: "Change order cancelled", to: `/app/jobs/${jobId}?tab=requests` })} /> : null;
   if (!editing) return <div><div className="mb-6 flex flex-wrap gap-2">{status === "draft" ? <div>{publish}</div> : null}{tools}{open ? <button className="btn btn-line" onClick={() => setEditing(true)}>{status === "draft" ? "Edit" : "Revise it"}</button> : null}{cancel}</div><div className="mx-auto max-w-3xl">{children}</div></div>;

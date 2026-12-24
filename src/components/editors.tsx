@@ -20,7 +20,7 @@ const GROUPS: { kind: ScopeKind; title: string; add: string; hint: string; place
   { kind: "included", title: "Included", add: "Add included work", hint: "Name the rooms, surfaces and number of coats.", placeholder: "Paint living room walls, two coats" },
   { kind: "excluded", title: "Not included", add: "Add an exclusion", hint: "Exclusions are what make extra work easy to spot later.", placeholder: "Ceilings" },
   { kind: "condition", title: "Conditions", add: "Add a condition", hint: "Anything the price depends on.", placeholder: "Rooms are cleared before we arrive" },
-  { kind: "assumption", title: "Assumptions", add: "Add an assumption", hint: "Guesses to confirm on site, such as measurements.", placeholder: "Wall area is about 900 sq ft" },
+  { kind: "assumption", title: "Assumptions", add: "Add an assumption", hint: "What the price is based on. Your customer sees these.", placeholder: "Wall area is about 900 sq ft" },
 ];
 
 export function ScopeEditor({ value, onChange }: { value: EScope[]; onChange: (v: EScope[]) => void }) {
@@ -58,25 +58,25 @@ function Row({ l, set, remove, fmt, allowOptional, allowCredit }: { l: ELine; se
   const [qty, setQty] = useState(String(l.quantity));
   const small = "mb-1 block text-[0.78rem] text-muted";
   return (
-    <div className="py-4">
-      <div className="flex gap-2">
-        <select aria-label="Type" className="field w-[7.4rem] shrink-0" value={l.kind} onChange={(e) => set({ kind: e.target.value as PricedLine["kind"] })}><option value="labour">Labour</option><option value="material">Material</option><option value="fee">Fee</option></select>
-        <input aria-label="Description" className="field min-w-0" placeholder="What this line is for" value={l.description} onChange={(e) => set({ description: e.target.value })} />
-        <button type="button" aria-label={`Remove “${l.description || "empty line"}”`} className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-red-text" onClick={remove}><Trash2 size={17} /></button>
+    <div className="grid grid-cols-6 items-end gap-x-2 gap-y-2.5 py-4 sm:block">
+      <div className="contents sm:flex sm:items-start sm:gap-2">
+        <select aria-label="Type" className="field order-2 col-span-2 px-2.5 sm:w-[7.4rem] sm:shrink-0" value={l.kind} onChange={(e) => set({ kind: e.target.value as PricedLine["kind"] })}><option value="labour">Labour</option><option value="material">Material</option><option value="fee">Fee</option></select>
+        <textarea aria-label="Description" rows={1} className="field order-1 col-span-5 min-w-0 field-sizing-content resize-none" placeholder="What this line is for" value={l.description} onChange={(e) => set({ description: e.target.value.replace(/\n/g, " ") })} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+        <button type="button" aria-label={`Remove “${l.description || "empty line"}”`} className="order-1 grid size-11 shrink-0 place-items-center justify-self-end rounded-lg text-muted hover:bg-raised hover:text-red-text sm:order-2" onClick={remove}><Trash2 size={17} /></button>
       </div>
-      <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-[5.5rem_7rem_1fr_1fr_7rem] sm:items-end">
-        <label><span className={small}>Quantity</span><input className="field" aria-invalid={l.quantity === 0} inputMode="decimal" value={qty} onChange={(e) => {
+      <div className="contents sm:mt-2.5 sm:grid sm:grid-cols-[5.5rem_7rem_1fr_1fr_7rem] sm:items-end sm:gap-2">
+        <label className="order-2 col-span-2 sm:order-none sm:col-span-1"><span className={small}>Quantity</span><input className="field" aria-invalid={l.quantity === 0} inputMode="decimal" value={qty} onChange={(e) => {
           setQty(e.target.value);
           const q = Math.max(0, Number(e.target.value) || 0);
           // Your cost moves with the quantity, so the margin stays honest when hours change.
           set({ quantity: q, ...(l.quantity > 0 && l.costCents ? { costCents: roundCents((l.costCents / l.quantity) * q) } : {}) });
         }} /></label>
-        <label><span className={small}>Unit</span><select className="field" value={l.unit} onChange={(e) => set({ unit: e.target.value })}>{(UNITS.some(([u]) => u === l.unit) ? UNITS : [...UNITS, [l.unit, l.unit] as [string, string]]).map(([u, t]) => <option key={u} value={u}>{t}</option>)}</select></label>
-        <label><span className={small}>Price each</span><input className="field" inputMode="decimal" placeholder="0" value={price.value} onChange={(e) => price.onChange(e.target.value)} /></label>
-        <label><span className={small}>Your total cost (private)</span><input className="field border-dashed" inputMode="decimal" placeholder="0" value={cost.value} onChange={(e) => cost.onChange(e.target.value)} /></label>
-        <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:block sm:text-right"><span className="text-[0.78rem] text-muted">Line total</span><span className="block text-[1.02rem] font-semibold sm:py-2">{money(lineAmount(l.quantity, l.unitPriceCents), fmt)}</span></div>
+        <label className="order-2 col-span-2 sm:order-none sm:col-span-1"><span className={small}>Unit</span><select className="field px-2.5" value={l.unit} onChange={(e) => set({ unit: e.target.value })}>{(UNITS.some(([u]) => u === l.unit) ? UNITS : [...UNITS, [l.unit, l.unit] as [string, string]]).map(([u, t]) => <option key={u} value={u}>{t}</option>)}</select></label>
+        <label className="order-3 col-span-3 sm:order-none sm:col-span-1"><span className={small}>Price each</span><input className="field" inputMode="decimal" placeholder="0" value={price.value} onChange={(e) => price.onChange(e.target.value)} /></label>
+        <label className="order-3 col-span-3 sm:order-none sm:col-span-1"><span className={small}>Your total cost (private)</span><input className="field border-dashed" inputMode="decimal" placeholder="0" value={cost.value} onChange={(e) => cost.onChange(e.target.value)} /></label>
+        <div className="order-4 col-span-6 flex items-center justify-between gap-3 sm:order-none sm:col-span-1 sm:block sm:text-right"><span className="text-[0.78rem] text-muted">Line total</span><span className="block text-[1.02rem] font-semibold sm:py-2">{money(lineAmount(l.quantity, l.unitPriceCents), fmt)}</span></div>
       </div>
-      {allowOptional ? <label className="mt-2 inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-soft"><input type="checkbox" className="size-4 accent-[var(--lime-text)]" checked={l.optional ?? false} onChange={(e) => set({ optional: e.target.checked, selected: !e.target.checked })} />Optional extra. The customer chooses whether to add it.</label> : null}
+      {allowOptional ? <label className="order-5 col-span-6 inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-soft sm:mt-2"><input type="checkbox" className="size-4 accent-[var(--lime-text)]" checked={l.optional ?? false} onChange={(e) => set({ optional: e.target.checked, selected: !e.target.checked })} />Optional extra, the customer decides</label> : null}
     </div>
   );
 }

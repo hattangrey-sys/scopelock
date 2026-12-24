@@ -29,7 +29,9 @@ const ACTION_NAME: Record<string, string> = {
 
 export function analyseWithRules(message: string, agreement: Agreement, pack: TradePack, rates: RateSettings): Finding[] {
   const lines: Line[] = agreement.lines.map((l) => ({ ...l, c: concepts(l.text, pack) }));
-  const included = lines.filter((l) => l.kind === "included");
+  // Quote "Paint walls in the hallway" as evidence before "Prepare walls in the hallway: protect floors...".
+  const prepLine = (l: Line) => Number(/^prep/i.test(l.text));
+  const included = lines.filter((l) => l.kind === "included").sort((a, b) => prepLine(a) - prepLine(b));
   const excluded = lines.filter((l) => l.kind === "excluded");
   const other = lines.filter((l) => l.kind === "condition" || l.kind === "assumption");
   const named = concepts(agreement.jobName, pack).areas;
@@ -37,9 +39,11 @@ export function analyseWithRules(message: string, agreement: Agreement, pack: Tr
   const covered = [...new Set([...included.flatMap((l) => l.c.areas), ...(included.length ? named : [])])];
   const whole = included.some((l) => l.c.wholeHome) || concepts(agreement.jobName, pack).wholeHome;
 
+  const customerPaints = other.some((l) => /\b(customer|client|homeowner|owner)s?\b.*\b(suppl|provid|buy|purchas)\w*\b.*\bpaint\b|\bpaint\b.*\bby (the )?(customer|client|homeowner|owner)/i.test(l.text));
+
   return splitAsks(message, pack).map((ask) => {
     const f = classify(ask, { included, excluded, other, covered, named, whole, pack });
-    return { text: ask.text, ...f, ...estimateAsk(ask.concepts, pack, rates, f.classification, covered) };
+    return { text: ask.text, ...f, ...estimateAsk(ask.concepts, pack, rates, f.classification, covered, customerPaints) };
   });
 }
 
@@ -152,6 +156,18 @@ function classify(ask: Ask, ctx: Ctx): Verdict {
   if (c.wholeHome && !ctx.whole && covered.length)
     return verdict("additional", 88, `The agreement covers ${list(covered.map(the))}, not the whole home.`, where.length ? where : included.slice(0, 1), "change_order");
 
+  // The master bedroom was agreed and the guest room is asked for: the same kind of room, but not the same room.
+  const kin = included.filter((l) => l.c.areas.some((a) => c.areas.includes(a)));
+  if (c.which.length && kin.length && kin.every((l) => !l.c.roomCount)) {
+    const agreedTo = new Set(kin.flatMap((l) => l.c.which)), other = c.which.filter((w) => !agreedTo.has(w));
+    if (other.length && agreedTo.size)
+      return verdict("additional", 84, `The agreement names a different room: ${quote(kin[0])}.`, [kin[0]], "change_order");
+    if (other.length) return verdict("potential", 62, `The agreement covers ${quote(kin[0])}. Check whether that means this room.`, [kin[0]], "review");
+  }
+
+  if (c.which.length && kin.some((l) => l.c.roomCount))
+    return verdict("potential", 62, `The agreement covers a set number of rooms: ${quote(kin.find((l) => l.c.roomCount)!)}. Check whether this is one of them.`, kin.slice(0, 1), "review");
+
   // "Three bedrooms" agreed, "the fourth bedroom" or "another bedroom" asked for.
   const counted = included.find((l) => l.c.roomCount && l.c.areas.some((a) => c.areas.includes(a)));
   if (counted && c.areas.length === 1 && ((c.roomCount ?? 0) > counted.c.roomCount! || /\b(another|extra|additional|other|one more)\b/.test(raw)))
@@ -184,6 +200,8 @@ function classify(ask: Ask, ctx: Ctx): Verdict {
         return verdict("additional", 84, `The agreement covers ${quote(l)}. This one is described as larger.`, hits, "change_order");
       if (l.c.quantity && (c.more || (c.quantity ?? 0) > l.c.quantity))
         return verdict("additional", 80, `The agreement covers a set number: ${quote(l)}. This sounds like more than that.`, hits, "change_order");
+      if (!l.c.quantity && l.c.size === "small" && !c.size)
+        return verdict("included", 64, `The agreement covers small repairs: ${quote(l)}. The message doesn't say how big this is, so look before you agree.`, hits, "review");
       if (l.c.quantity) return verdict("potential", 60, `The agreement covers ${quote(l)}. Check whether this is one of those.`, hits, "review");
     } else if ((l.c.quantity && c.quantity && c.quantity > l.c.quantity)) {
       return verdict("additional", 80, `The agreement covers ${quote(l)}. This asks for more than that.`, hits, "change_order");
@@ -226,7 +244,9 @@ function excludes(e: Concepts, c: Concepts, ctx: Ctx, text: string): boolean {
 }
 
 /** A first guess at the size of an extra, from the contractor's own rates and typical room sizes. Always editable. */
-export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: Finding["classification"], covered: string[] = []) {
+export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: Finding["classification"], covered: string[] = [], customerPaints = false) {
+  // Primer, filler and tape come to about a tenth of the paint. When the customer supplies the paint, that's all there is to charge.
+  const share = customerPaints ? 0.1 : 1.1;
   const none = { suggestedHours: null, suggestedMaterialsCents: null, basis: null };
   if (cls === "included" || c.actions.some((a) => ["install", "remove", "clean", "stain", "move"].includes(a))) return none;
   if (c.surfaces.includes("damage")) {
@@ -235,13 +255,13 @@ export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: 
       ? { suggestedHours: 2 * n, suggestedMaterialsCents: 3500 * n, basis: "A patch, sanding and touch-up: about 2 hours each. Drying time may mean a second visit." }
       : { suggestedHours: Math.max(0.5, 0.25 * n), suggestedMaterialsCents: 500 * n, basis: "Small holes: about 15 minutes each." };
   }
-  // "Paint the ceiling too" names no room. If the agreement covers only one, that's the one they mean.
-  const assumed = !c.areas.length && covered.length === 1 && c.surfaces.length > 0 && !c.surfaces.includes("doors");
+  // "Paint the ceiling too" names no room. Assume the agreed ones, and say so.
+  const assumed = !c.areas.length && covered.length > 0 && covered.length <= 5 && c.surfaces.length > 0 && !c.surfaces.includes("doors");
   const areas = c.areas.length ? c.areas : assumed ? covered : [];
   const sized = areas.map((a) => pack.typicalSize[a]).filter(Boolean);
   if (!sized.length && c.surfaces.includes("doors")) {
     const n = Math.max(1, c.quantity ?? 1);
-    return { suggestedHours: Math.max(0.5, Math.round(n * r.hoursPerDoor * (1 + r.prepPct / 100) * 4) / 4), suggestedMaterialsCents: roundCents(Math.max(0.5, Math.ceil((n * 80) / r.sqftPerGallon)) * r.paintPerGallonCents * 1.1), basis: `Based on ${n === 1 ? "one door" : `${n} doors`} at your rate per door, plus prep. Check the size and condition first.` };
+    return { suggestedHours: Math.max(0.5, Math.round(n * r.hoursPerDoor * (1 + r.prepPct / 100) * 4) / 4), suggestedMaterialsCents: roundCents(Math.max(0.5, Math.ceil((n * 80) / r.sqftPerGallon)) * r.paintPerGallonCents * share), basis: `Based on ${n === 1 ? "one door" : `${n} doors`} at your rate per door, plus prep. Check the size and condition first.` };
   }
   if (!sized.length) return none;
   const total = sized.reduce((t, z) => ({ walls: t.walls + z.walls, ceiling: t.ceiling + z.ceiling, trim: t.trim + z.trim, doors: t.doors + z.doors }));
@@ -259,7 +279,7 @@ export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: 
   const gallons = Math.max(1, Math.ceil(sqft / r.sqftPerGallon));
   return {
     suggestedHours: hours,
-    suggestedMaterialsCents: roundCents(gallons * r.paintPerGallonCents * 1.1),
-    basis: `Based on a typical ${list(areas)} (${list(parts)}, two coats) and your rates.${assumed ? " They didn't name a room, so this assumes the one in the agreement." : ""} Measure before you send it.`,
+    suggestedMaterialsCents: roundCents(gallons * r.paintPerGallonCents * share),
+    basis: `Based on a typical ${list(areas)} (${list(parts)}, two coats) and your rates.${assumed ? covered.length === 1 ? " They didn't name a room, so this assumes the one in the agreement." : " They didn't name a room, so this assumes every room in the agreement." : ""}${customerPaints ? " Paint isn't counted, because the agreement says the customer supplies it." : ""} Measure before you send it.`,
   };
 }
