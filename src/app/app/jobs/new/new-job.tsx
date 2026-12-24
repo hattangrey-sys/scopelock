@@ -47,7 +47,7 @@ export function NewJob({ customers, fmt, rates, taxes, describe, customerId: pre
       <div className="grid gap-7">
         {who}
         <div className="relative"><Area label="The work" rows={6} value={description} onChange={setDescription} placeholder={metric ? "Repaint a 14 m² bedroom, walls only, two coats. No ceiling. Customer moves the furniture." : "Repaint living room walls and baseboards, about 600 sq ft, two coats, fill a few small holes. No ceiling, no hallway."} hint="Mention rooms, sizes, coats, and anything that is not included. If you already have a price, say it." />
-          <div className="absolute -top-2 right-0"><Dictate locale={fmt.locale} onText={(t) => setDescription((d) => (d ? `${d} ${t}` : t))} /></div></div>
+          <div className="absolute -top-4 right-0"><Dictate locale={fmt.locale} onText={(t) => setDescription((d) => (d ? `${d} ${t}` : t))} /></div></div>
         <div>
           <UploadButton fields={{ category: "document" }} onDone={(f) => setFiles((x) => [...x, ...f].slice(0, 6))} className="btn btn-line"><Camera size={17} aria-hidden />Add photos or a PDF</UploadButton>
           <p className="mt-2 text-sm text-muted">{photosRead ? "They're read by Claude to help with the draft, and kept with the job." : "They're kept with the job. Reading them for the draft needs a Claude connection, which this server doesn't have."}</p>

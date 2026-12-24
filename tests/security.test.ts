@@ -4,10 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { authDb, closePool, schema, withScope } from "@/db";
 import { hashPassword, parseShareToken, shareToken, verifyPassword } from "@/lib/crypto";
 import { rateLimit } from "@/lib/rate-limit";
+import { readFile, saveFile } from "@/lib/storage";
 import { getJob, quoteOf } from "@/services/core";
 import { sendQuote } from "@/services/documents";
 import { createCustomer, createJob } from "@/services/jobs";
 import { asCustomer, ensureLink, linkUrl, resolveLink, revokeLinks } from "@/services/links";
+import { addCost, addNote } from "@/services/records";
 import { priceItems } from "@/services/requests";
 import { account, answer, approvedJob, livingRoomJob, nobody, portal, request, type Account } from "./helpers";
 
@@ -87,6 +89,24 @@ describe("customer links", () => {
     });
     const other = await a.run((c) => quoteOf(c, jobA));
     await expect(answer(scope, "quote", other.id, randomUUID())).rejects.toThrow(/wasn't found/);
+  });
+  it("can't read costs, requests, private notes or unshared files, even on their own job", async () => {
+    const { job, scope } = await approvedJob(a);
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const [hidden, shown] = await a.run(async (c) => {
+      await addCost(c, job.id, { kind: "material", description: "Paint", hours: null, amountCents: 5000, incurredOn: "2026-01-05" });
+      await addNote(c, job.id, "note", "Customer is slow to pay");
+      await addNote(c, job.id, "update", "We start Monday");
+      return [await saveFile(c, { jobId: job.id, category: "receipt", name: "receipt.png", data: png }), await saveFile(c, { jobId: job.id, category: "after", name: "after.png", data: png, shared: true })];
+    });
+    await request(a, job.id, "Can you also paint the hallway?");
+    await asCustomer(scope, async (c) => {
+      for (const t of ["costs", "requests", "request_items", "appointments", "workers", "ai_runs"]) expect((await c.tx.execute(sql`select 1 from ${sql.identifier(t)}`)).rows, t).toEqual([]);
+      expect((await c.tx.select().from(schema.notes)).map((n) => n.body)).toEqual(["We start Monday"]);
+      expect((await c.tx.select().from(schema.files)).map((f) => f.id)).toEqual([shown.id]);
+      expect((await c.tx.execute<{ file_id: string }>(sql`select file_id from file_blobs`)).rows.map((r) => r.file_id)).toEqual([shown.id]);
+      await expect(readFile(c, hidden.id)).rejects.toThrow(/wasn't found/);
+    });
   });
   it("reject tampered, unknown, expired and switched-off links", async () => {
     const job = await livingRoomJob(a);

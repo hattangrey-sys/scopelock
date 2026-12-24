@@ -15,7 +15,7 @@ afterAll(closePool);
 const items = (a: Awaited<ReturnType<typeof account>>, jobId: string) => a.run((c) => c.tx.select().from(schema.requestItems).where(eq(schema.requestItems.jobId, jobId)).orderBy(schema.requestItems.position));
 const pay = (jobId: string, invoiceId: string | null, amountCents: number, kind: "payment" | "deposit" | "refund" = "payment") => ({ jobId, invoiceId, kind, amountCents, method: "e-transfer", receivedOn: "2026-01-05", note: null });
 
-describe("customer to payment, start to finish", () => {
+describe.concurrent("customer to payment, start to finish", () => {
   it("runs the whole workflow with the right money at every step", async () => {
     const a = await account();
     const job = await livingRoomJob(a);
@@ -64,7 +64,7 @@ describe("customer to payment, start to finish", () => {
   });
 });
 
-describe("approvals", () => {
+describe.concurrent("approvals", () => {
   it("records who, when, which version, the statement and a matching fingerprint", async () => {
     const a = await account();
     const { quoteId } = await approvedJob(a);
@@ -130,7 +130,7 @@ describe("approvals", () => {
   });
 });
 
-describe("change orders", () => {
+describe.concurrent("change orders", () => {
   it("can't be made before there's an approved agreement", async () => {
     const a = await account();
     const job = await livingRoomJob(a);
@@ -157,6 +157,15 @@ describe("change orders", () => {
     await expect(a.run((c) => saveChangeOrder(c, co2.id, input))).rejects.toThrow(/approved/);
     await expect(a.run((c) => voidChangeOrder(c, co2.id))).rejects.toThrow(/approved/);
   });
+  it("won't send work with no hours or quantity, or make up a price for it", async () => {
+    const a = await account(), { job } = await approvedJob(a);
+    await request(a, job.id, "Could you take down the wallpaper in the bedroom?");
+    const [item] = await items(a, job.id);
+    expect(item).toMatchObject({ suggestedHours: null, suggestedMaterialsCents: null });
+    const co = await a.run((c) => priceItems(c, [item.id]));
+    expect(co.totalCents).toBe(0);
+    await expect(a.run((c) => sendChangeOrder(c, co.id))).rejects.toThrow(/no quantity yet/);
+  });
   it("shows the value of free work and counts it as given away", async () => {
     const a = await account();
     const { job } = await approvedJob(a);
@@ -170,7 +179,7 @@ describe("change orders", () => {
   });
 });
 
-describe("invoices", () => {
+describe.concurrent("invoices", () => {
   it("never include declined or unanswered extras", async () => {
     const a = await account();
     const { job, scope } = await approvedJob(a);
@@ -229,7 +238,7 @@ describe("invoices", () => {
   });
 });
 
-describe("reminders and reports", () => {
+describe.concurrent("reminders and reports", () => {
   it("raises, snoozes and clears the right alerts", async () => {
     const a = await account();
     const job = await livingRoomJob(a);

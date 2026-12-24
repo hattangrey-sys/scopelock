@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { schema } from "@/db";
+import { schema, withScope } from "@/db";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { today } from "@/lib/format";
 import { invoiceState } from "@/lib/money";
@@ -52,3 +52,11 @@ export async function comment(ctx: Ctx, scope: PortalScope, input: { versionId: 
   });
   await log(ctx, scope.jobId, "document.commented", `${input.name} commented on ${v.snapshot.number}: “${input.text.slice(0, 200)}”`);
 }
+
+/** A customer's connection only reaches files on their job, so the logo is read on its own, by the one id the business set. */
+export const businessLogo = (businessId: string) => withScope({ businessId }, async (tx) => {
+  const [b] = await tx.select({ id: schema.businesses.logoFileId }).from(schema.businesses);
+  if (!b?.id) return null;
+  const [r] = await tx.select({ data: schema.fileBlobs.data, mime: schema.files.mime }).from(schema.files).innerJoin(schema.fileBlobs, eq(schema.fileBlobs.fileId, schema.files.id)).where(and(eq(schema.files.id, b.id), eq(schema.files.category, "logo")));
+  return r ?? null;
+});

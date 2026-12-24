@@ -14,7 +14,7 @@ import { saveFile } from "@/lib/storage";
 import { createAccount } from "./accounts";
 import { addNote, saveAppointment, saveWorker } from "./records";
 import { quoteOf, type Ctx } from "./core";
-import { decide, sendChangeOrder, sendQuote, type ScopeInput } from "./documents";
+import { decide, saveChangeOrder, sendChangeOrder, sendQuote, type ScopeInput } from "./documents";
 import { createInvoice, getInvoice, recordPayment, sendInvoice } from "./invoices";
 import { createCustomer, createJob, setJobStatus } from "./jobs";
 import { ensureLink } from "./links";
@@ -88,7 +88,9 @@ export async function createDemo() {
     v = await sendQuote(at(18), beds.id);
     await approve(16, "quote", v, "Priya Chen");
     const items = await ask(5, beds.id, "Priya Chen", "Could you do the closets as well? And take down the wallpaper in the small bedroom.");
-    await sendChangeOrder(at(4), (await priceItems(at(4), items.map((i) => i.id))).id);
+    const closets = await priceItems(at(4), items.map((i) => i.id));
+    await saveChangeOrder(at(4), closets.id, { title: closets.title, reason: closets.reason, scope: items.map((i) => i.text), discountCents: 0, taxes: closets.taxes, daysImpact: 1, lines: [work("Paint two closets, walls only", 3), work("Take down wallpaper in the small bedroom, skim and sand", 8), L("material", "Stripper, compound and paint", 1, "ea", 14_500, 11_800)] });
+    await sendChangeOrder(at(4), closets.id);
 
     // 3. Finished and invoiced, but overdue.
     const okafor = await person("Daniel Okafor", "647-555-0107", "210 Specimen Road", "Mississauga");
@@ -100,7 +102,9 @@ export async function createDemo() {
     await setJobStatus(at(40, 8), kitchen.id, "in_progress");
     await file(40, kitchen.id, "before", "Cabinets before", "before.jpg", "Before sanding");
     const [inside] = await ask(37, kitchen.id, "Daniel Okafor", "Can you paint the inside of the cabinets too?");
-    await approve(36, "change_order", await sendChangeOrder(at(37, 16), (await priceItems(at(37, 15), [inside.id])).id), "Daniel Okafor", 9);
+    const insides = await priceItems(at(37, 15), [inside.id]);
+    await saveChangeOrder(at(37, 15), insides.id, { title: "Paint inside the cabinets", reason: insides.reason, scope: ["Paint cabinet interiors, one coat of primer and one of enamel"], discountCents: 0, taxes: insides.taxes, daysImpact: 2, lines: [work("Paint cabinet interiors", 12), L("material", "Extra primer and enamel", 1, "ea", 13_500, 11_000)] });
+    await approve(36, "change_order", await sendChangeOrder(at(37, 16), insides.id), "Daniel Okafor", 9);
     const [hinge] = await ask(34, kitchen.id, "Daniel Okafor", "Would you mind painting the pantry door as well?");
     await approve(34, "change_order", await sendChangeOrder(at(34, 16), (await priceItems(at(34, 15), [hinge.id], { free: true })).id), "Daniel Okafor", 20);
     await cost(38, kitchen.id, "material", "Primer and enamel", 36_250);

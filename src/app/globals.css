@@ -85,6 +85,9 @@
 .sheet[open] { animation: rise 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (max-width: 640px) { .sheet { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 1.1rem 1.1rem 0 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+/* The moment of approval: the open bracket closes in on the work and turns solid. */
+.snap .bracket { animation: snap 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) 0.15s backwards; }
+@keyframes snap { from { transform: translateX(-18px) scaleY(1.12); opacity: 0; } 60% { opacity: 1; } }
 @keyframes pulse-line { 50% { opacity: 0.35; } }
 .skeleton { @apply rounded-lg bg-raised; animation: pulse-line 1.4s ease-in-out infinite; }
 .no-bar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }

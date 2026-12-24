@@ -265,6 +265,8 @@ export const requestItems = pgTable("request_items", {
   action: text("action").notNull(),
   suggestedHours: numeric("suggested_hours", { precision: 8, scale: 2, mode: "number" }),
   suggestedMaterialsCents: integer("suggested_materials_cents"),
+  /** What the suggestion was worked out from, in plain words. */
+  basis: text("basis"),
   decision: text("decision").$type<Decision>().notNull().default("pending"),
   /** The contractor's own estimate of what a freebie was worth. */
   goodwillCents: cents("goodwill_cents"),

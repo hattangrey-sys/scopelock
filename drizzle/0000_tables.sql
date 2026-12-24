@@ -316,6 +316,7 @@ CREATE TABLE "request_items" (
 	"action" text NOT NULL,
 	"suggested_hours" numeric(8, 2),
 	"suggested_materials_cents" integer,
+	"basis" text,
 	"decision" text DEFAULT 'pending' NOT NULL,
 	"goodwill_cents" integer DEFAULT 0 NOT NULL,
 	"change_order_id" uuid,

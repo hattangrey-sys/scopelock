@@ -96,6 +96,21 @@ CREATE POLICY staff_only ON alert_snoozes AS RESTRICTIVE USING (app_job() IS NUL
 --> statement-breakpoint
 CREATE POLICY staff_only ON memberships AS RESTRICTIVE USING (app_job() IS NULL);
 --> statement-breakpoint
+-- Costs, requests, schedules and private notes are the contractor's own. A customer link can't read them even on its own job.
+CREATE POLICY staff_only ON costs AS RESTRICTIVE USING (app_job() IS NULL);
+--> statement-breakpoint
+CREATE POLICY staff_only ON requests AS RESTRICTIVE USING (app_job() IS NULL);
+--> statement-breakpoint
+CREATE POLICY staff_only ON request_items AS RESTRICTIVE USING (app_job() IS NULL);
+--> statement-breakpoint
+CREATE POLICY staff_only ON appointments AS RESTRICTIVE USING (app_job() IS NULL);
+--> statement-breakpoint
+CREATE POLICY shared_only ON notes AS RESTRICTIVE USING (app_job() IS NULL OR kind = 'update');
+--> statement-breakpoint
+CREATE POLICY shared_only ON files AS RESTRICTIVE USING (app_job() IS NULL OR (shared AND removed_at IS NULL));
+--> statement-breakpoint
+CREATE POLICY shared_only ON file_blobs AS RESTRICTIVE USING (app_job() IS NULL OR file_id IN (SELECT id FROM files)) WITH CHECK (true);
+--> statement-breakpoint
 CREATE POLICY own ON memberships USING (business_id = app_business() OR user_id = app_user_id()) WITH CHECK (business_id = app_business());
 --> statement-breakpoint
 ALTER TABLE businesses ENABLE ROW LEVEL SECURITY;

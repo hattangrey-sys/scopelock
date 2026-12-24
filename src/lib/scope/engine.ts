@@ -39,7 +39,7 @@ export function analyseWithRules(message: string, agreement: Agreement, pack: Tr
 
   return splitAsks(message, pack).map((ask) => {
     const f = classify(ask, { included, excluded, other, covered, named, whole, pack });
-    return { text: ask.text, ...f, ...estimateAsk(ask.concepts, pack, rates, f.classification) };
+    return { text: ask.text, ...f, ...estimateAsk(ask.concepts, pack, rates, f.classification, covered) };
   });
 }
 
@@ -226,7 +226,7 @@ function excludes(e: Concepts, c: Concepts, ctx: Ctx, text: string): boolean {
 }
 
 /** A first guess at the size of an extra, from the contractor's own rates and typical room sizes. Always editable. */
-export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: Finding["classification"]) {
+export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: Finding["classification"], covered: string[] = []) {
   const none = { suggestedHours: null, suggestedMaterialsCents: null, basis: null };
   if (cls === "included" || c.actions.some((a) => ["install", "remove", "clean", "stain", "move"].includes(a))) return none;
   if (c.surfaces.includes("damage")) {
@@ -235,8 +235,14 @@ export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: 
       ? { suggestedHours: 2 * n, suggestedMaterialsCents: 3500 * n, basis: "A patch, sanding and touch-up: about 2 hours each. Drying time may mean a second visit." }
       : { suggestedHours: Math.max(0.5, 0.25 * n), suggestedMaterialsCents: 500 * n, basis: "Small holes: about 15 minutes each." };
   }
-  const areas = c.areas.length ? c.areas : [];
+  // "Paint the ceiling too" names no room. If the agreement covers only one, that's the one they mean.
+  const assumed = !c.areas.length && covered.length === 1 && c.surfaces.length > 0;
+  const areas = c.areas.length ? c.areas : assumed ? covered : [];
   const sized = areas.map((a) => pack.typicalSize[a]).filter(Boolean);
+  if (!sized.length && c.surfaces.includes("doors")) {
+    const n = Math.max(1, c.quantity ?? 1);
+    return { suggestedHours: Math.max(0.5, Math.round(n * r.hoursPerDoor * (1 + r.prepPct / 100) * 4) / 4), suggestedMaterialsCents: roundCents(Math.max(0.5, Math.ceil((n * 80) / r.sqftPerGallon)) * r.paintPerGallonCents * 1.1), basis: `Based on ${n === 1 ? "one door" : `${n} doors`} at your rate per door, plus prep. Check the size and condition first.` };
+  }
   if (!sized.length) return none;
   const total = sized.reduce((t, z) => ({ walls: t.walls + z.walls, ceiling: t.ceiling + z.ceiling, trim: t.trim + z.trim, doors: t.doors + z.doors }));
   const coats = 2;
@@ -254,6 +260,6 @@ export function estimateAsk(c: Concepts, pack: TradePack, r: RateSettings, cls: 
   return {
     suggestedHours: hours,
     suggestedMaterialsCents: roundCents(gallons * r.paintPerGallonCents * 1.1),
-    basis: `Based on a typical ${list(areas)} (${list(parts)}, two coats) and your rates. Measure before you send it.`,
+    basis: `Based on a typical ${list(areas)} (${list(parts)}, two coats) and your rates.${assumed ? " They didn't name a room, so this assumes the one in the agreement." : ""} Measure before you send it.`,
   };
 }

@@ -2,6 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { schema } from "@/db";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { lineAmount, roundCents, type PricedLine } from "@/lib/money";
+import { plural } from "@/lib/format";
 import type { RateSettings } from "@/lib/settings";
 import { analyseRequest, type AnalyseResult } from "@/lib/scope/analyse";
 import type { Agreement } from "@/lib/scope/types";
@@ -29,7 +30,7 @@ export async function saveRequest(ctx: Ctx, jobId: string, input: { channel: str
   }).returning();
   if (result.findings.length) await ctx.tx.insert(schema.requestItems).values(result.findings.map((f, position) => ({
     businessId: ctx.business.id, jobId, requestId: req.id, text: f.text, classification: f.classification, confidence: f.confidence, reason: f.reason, evidence: f.evidence,
-    action: f.action, suggestedHours: f.suggestedHours, suggestedMaterialsCents: f.suggestedMaterialsCents, position, createdAt: ctx.at,
+    action: f.action, suggestedHours: f.suggestedHours, suggestedMaterialsCents: f.suggestedMaterialsCents, basis: f.basis, position, createdAt: ctx.at,
   })));
   await recordAiRun(ctx, "request", result.run);
   await log(ctx, jobId, "request.logged", `Logged a customer request: “${input.rawText.length > 120 ? `${input.rawText.slice(0, 117)}...` : input.rawText}”`, { requestId: req.id });
@@ -48,7 +49,8 @@ export function itemValue(i: Pick<RequestItem, "suggestedHours" | "suggestedMate
 
 export function linesForItems(items: RequestItem[], r: RateSettings): PricedLine[] {
   return items.flatMap((i) => {
-    const hours = i.suggestedHours ?? 1;
+    // Nothing to estimate from means zero hours, which can't be sent. A made-up hour would quietly underprice the work.
+    const hours = i.suggestedHours ?? 0;
     const out: PricedLine[] = [{ kind: "labour", description: i.text, quantity: hours, unit: "hr", unitPriceCents: r.labourRateCents, costCents: roundCents(hours * r.labourCostCents) }];
     if (i.suggestedMaterialsCents) out.push({
       kind: "material", description: `Materials: ${i.text.charAt(0).toLowerCase()}${i.text.slice(1)}`, quantity: 1, unit: "ea",
@@ -73,13 +75,15 @@ export async function priceItems(ctx: Ctx, ids: string[], opts?: { free?: boolea
   const lines = linesForItems(items, ctx.business.rates);
   const gross = lines.reduce((t, l) => t + lineAmount(l.quantity, l.unitPriceCents), 0);
   const quote = await quoteOf(ctx, jobId);
-  const title = items.length === 1 ? items[0].text : `${items[0].text} and ${items.length - 1} more`;
+  const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+  const pair = items.length === 2 ? `${items[0].text}, and ${lower(items[1].text)}` : "";
+  const title = items.length === 1 ? items[0].text : pair && pair.length <= 90 ? pair : `${items[0].text}, plus ${plural(items.length - 1, "more item")}`;
   const co = await createChangeOrder(ctx, jobId, {
     title: title.length > 90 ? `${title.slice(0, 87)}...` : title, reason: "Requested by the customer. Not part of the original agreement.", scope: items.map((i) => i.text),
     lines, discountCents: opts?.free ? gross : 0, taxes: quote.taxes, daysImpact: 0,
   });
   for (const i of items) await ctx.tx.update(schema.requestItems).set({
-    decision: opts?.free ? "goodwill" : "billable", goodwillCents: opts?.free ? (itemValue(i, ctx.business.rates) ?? lineAmount(1, ctx.business.rates.labourRateCents)) : 0, changeOrderId: co.id, decidedAt: (ctx.at ?? new Date()),
+    decision: opts?.free ? "goodwill" : "billable", goodwillCents: opts?.free ? (itemValue(i, ctx.business.rates) ?? 0) : 0, changeOrderId: co.id, decidedAt: (ctx.at ?? new Date()),
   }).where(eq(schema.requestItems.id, i.id));
   return co;
 }

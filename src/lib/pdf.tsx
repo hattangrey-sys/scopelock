@@ -19,7 +19,7 @@ const s = StyleSheet.create({
 });
 
 const TITLE = { quote: "Quote", change_order: "Change order", invoice: "Invoice" };
-const UNIT: Record<string, string> = { hr: "hours", ea: "", job: "", gal: "gal", sqft: "sq ft" };
+const UNIT: Record<string, string> = { hr: "hours", ea: "", job: "", gal: "gal", sqft: "sq ft", m2: "m²", day: "days" };
 const KINDS = [["included", "Included"], ["excluded", "Not included"], ["condition", "Conditions"], ["assumption", "Assumptions"]] as const;
 
 export type PdfExtras = {
@@ -78,7 +78,7 @@ function Doc({ d, x }: { d: DocumentSnapshot; x: PdfExtras }) {
           {d.lines.filter((l) => l.group === g).map((l) => (
             <View key={l.id} style={s.line} wrap={false}>
               <Text style={{ flex: 1, paddingRight: 12 }}>{l.description}{l.optional ? (l.selected ? " (optional, chosen)" : " (optional, not in total)") : ""}</Text>
-              <Text style={[s.muted, { width: 130, textAlign: "right" }]}>{l.quantity === 1 && !UNIT[l.unit] ? "" : `${l.quantity} ${UNIT[l.unit] ?? l.unit} x ${m(l.unitPriceCents)}`}</Text>
+              <Text style={[s.muted, { width: 130, textAlign: "right" }]}>{l.quantity === 1 && !UNIT[l.unit] ? "" : `${l.quantity} ${l.quantity === 1 && l.unit === "hr" ? "hour" : UNIT[l.unit] ?? l.unit} x ${m(l.unitPriceCents)}`}</Text>
               <Text style={{ width: 80, textAlign: "right" }}>{m(l.amountCents)}</Text>
             </View>))}
         </View>)}

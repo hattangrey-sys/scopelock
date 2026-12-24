@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { schema } from "@/db";
 import { UserError, NotFoundError } from "@/lib/errors";
 import { addDays, day, docNumber, today } from "@/lib/format";
-import { computeTotals, type PricedLine } from "@/lib/money";
+import { computeTotals, lineAmount, type PricedLine } from "@/lib/money";
 import { snapshotHash, type DocumentSnapshot } from "@/lib/snapshot";
 import type { TaxLine } from "@/lib/settings";
 import {
@@ -143,6 +143,10 @@ export async function saveChangeOrder(ctx: Ctx, id: string, input: ChangeOrderIn
   await ctx.tx.update(schema.changeOrders).set({
     title: input.title, reason: input.reason, daysImpact: input.daysImpact, ...totalsColumns(input.lines, input.discountCents, input.taxes), status: "draft",
   }).where(eq(schema.changeOrders.id, id));
+  // A discount that covers the whole price is a gift, and is counted as one.
+  const gross = input.lines.reduce((t, l) => t + lineAmount(l.quantity, l.unitPriceCents), 0), free = input.discountCents > 0 && input.discountCents >= gross;
+  const linked = await ctx.tx.select().from(schema.requestItems).where(eq(schema.requestItems.changeOrderId, id)).orderBy(schema.requestItems.position);
+  for (const [n, i] of linked.entries()) await ctx.tx.update(schema.requestItems).set({ decision: free ? "goodwill" : "billable", goodwillCents: free && n === 0 ? gross : 0 }).where(eq(schema.requestItems.id, i.id));
   if (co.status === "sent") await log(ctx, co.jobId, "change_order.revised", `Took back ${docNumber("change_order", co.number)} version ${co.version} to revise it`);
   return co;
 }
@@ -164,7 +168,7 @@ async function changeOrderSnapshot(ctx: Ctx, job: Job, customer: Customer, co: C
     ...snapshotBase(ctx, job, customer), type: "change_order", number: docNumber("change_order", co.number), version, title: co.title, reason: co.reason,
     scope: scope.map((s) => ({ kind: s.kind, text: s.text })), lines: snapshotLines(lines),
     discountCents: t.discountCents, subtotalCents: t.subtotalCents, taxLines: t.taxLines, taxCents: t.taxCents, totalCents: t.totalCents,
-    notes: null, terms: ctx.business.terms.quoteTerms, approvalStatement: ctx.business.terms.approvalStatement,
+    notes: null, terms: `This changes only what's listed here. Everything else in ${docNumber("quote", q.number)} stays as agreed.`, approvalStatement: ctx.business.terms.approvalStatement,
     original: { number: docNumber("quote", q.number), version: q.version, totalCents: q.totalCents, approvedOn: q.decidedAt ? today(ctx.business.timezone, q.decidedAt) : null },
     previousTotalCents, revisedTotalCents: previousTotalCents + t.totalCents, daysImpact: co.daysImpact,
   };
@@ -175,7 +179,10 @@ export async function sendChangeOrder(ctx: Ctx, id: string, opts?: { reissue?: b
   if (co.status === "approved") throw new UserError(locked);
   if (co.status === "void") throw new UserError("This change order was cancelled. Create a new one.");
   const { job, customer } = await getJob(ctx, co.jobId);
-  if (!(await linesOf(ctx, { changeOrderId: id })).length) throw new UserError("Add at least one priced line. For free work, price it and then discount it, so the customer sees what it's worth.");
+  const lines = await linesOf(ctx, { changeOrderId: id });
+  const blank = lines.find((l) => l.quantity === 0);
+  if (blank) throw new UserError(`“${blank.description}” has no quantity yet, so it would go out at no charge. Enter the hours or amount first.`);
+  if (!lines.length) throw new UserError("Add at least one priced line. For free work, price it and then discount it, so the customer sees what it's worth.");
   const version = co.version + 1;
   const v = await addVersion(ctx, co.jobId, co.id, await changeOrderSnapshot(ctx, job, customer, co, version));
   await ctx.tx.update(schema.changeOrders).set({ status: "sent", version, sentAt: opts?.reissue ? co.sentAt : (ctx.at ?? new Date()), decidedAt: null }).where(eq(schema.changeOrders.id, id));

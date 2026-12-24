@@ -4,6 +4,7 @@ import type { DocumentSnapshot } from "@/lib/snapshot";
 
 const TITLE = { quote: "Quote", change_order: "Change order", invoice: "Invoice" };
 const UNIT: Record<string, string> = { hr: "hours", ea: "", job: "", gal: "gal", sqft: "sq ft", m2: "m²", L: "L", day: "days" };
+const amount = (q: number, u: string) => `${q} ${q === 1 && (u === "hr" || u === "day") ? { hr: "hour", day: "day" }[u] : UNIT[u] ?? u}`.trim();
 const Row = ({ a, b, strong }: { a: ReactNode; b: ReactNode; strong?: boolean }) => <div className={strong ? "wide mt-1 flex justify-between gap-6 border-t border-[#1b1e1c] pt-2.5 text-[1.12rem]" : "flex justify-between gap-6 text-[#4b534e]"}><dt>{a}</dt><dd className="text-right">{b}</dd></div>;
 
 /**
@@ -43,7 +44,7 @@ export function Paper({ d, logoUrl, approved, paid, pick }: {
 
         {inc.length ? <section className="mt-6"><h2>{co ? "Work this adds" : "What's included"}</h2>
           <ul className="relative mt-3 grid gap-2 py-3 pl-5">
-            <span aria-hidden className="absolute inset-y-0 left-0 w-2.5 rounded-l-[3px] border-y-2 border-l-2" style={co && !approved ? { borderStyle: "dashed", borderColor: amber } : { borderColor: green }} />
+            <span aria-hidden className="bracket absolute inset-y-0 left-0 w-2.5 rounded-l-[3px] border-y-2 border-l-2" style={co && !approved ? { borderStyle: "dashed", borderColor: amber } : { borderColor: green }} />
             {inc.map((s, i) => <li key={i}>{s.text}</li>)}
           </ul></section> : null}
         {others.map(([t, items]) => <section key={t} className="mt-5"><h3>{t}</h3><ul className="mt-1.5 list-disc pl-5 text-[#3c433f] marker:text-[#a5ada8]">{items.map((s, i) => <li key={i}>{s.text}</li>)}</ul></section>)}
@@ -53,7 +54,7 @@ export function Paper({ d, logoUrl, approved, paid, pick }: {
             <div className="mt-1 divide-y divide-[#e6e9e6]">{d.lines.filter((l) => l.group === g).map((l) => {
               const on = pick ? pick.ids.includes(l.id) : l.selected;
               const body = <><span className="min-w-0 flex-1"><span className="break-words">{l.description}</span>
-                <span className="block text-sm text-[#5c645f]">{l.quantity === 1 && !UNIT[l.unit] ? "" : `${l.quantity} ${UNIT[l.unit] ?? l.unit} at ${m(l.unitPriceCents)}`}{l.optional ? <b className="font-semibold">{l.quantity === 1 && !UNIT[l.unit] ? "" : ". "}{pick ? (on ? "Optional, added" : "Optional, tap to add") : on ? "Optional, chosen" : "Optional, not in the total"}</b> : null}</span></span><span className={l.optional && !on ? "text-[#5c645f]" : "font-medium"}>{m(l.amountCents)}</span></>;
+                <span className="block text-sm text-[#5c645f]">{l.quantity === 1 && !UNIT[l.unit] ? "" : `${amount(l.quantity, l.unit)} at ${m(l.unitPriceCents)}`}{l.optional ? <b className="font-semibold">{l.quantity === 1 && !UNIT[l.unit] ? "" : ". "}{pick ? (on ? "Optional, added" : "Optional, tap to add") : on ? "Optional, chosen" : "Optional, not in the total"}</b> : null}</span></span><span className={l.optional && !on ? "text-[#5c645f]" : "font-medium"}>{m(l.amountCents)}</span></>;
               return l.optional && pick
                 ? <label key={l.id} className="-mx-3 flex cursor-pointer items-start gap-3 rounded-lg px-3 py-3 hover:bg-[#f4f6f2]"><input type="checkbox" className="mt-1 size-5 accent-[#4f6d00]" checked={on} onChange={() => pick.toggle(l.id)} />{body}</label>
                 : <div key={l.id} className="flex items-start gap-4 py-3">{body}</div>;

@@ -65,7 +65,7 @@ function Row({ l, set, remove, fmt, allowOptional, allowCredit }: { l: ELine; se
         <button type="button" aria-label={`Remove “${l.description || "empty line"}”`} className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-red-text" onClick={remove}><Trash2 size={17} /></button>
       </div>
       <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-[5.5rem_7rem_1fr_1fr_7rem] sm:items-end">
-        <label><span className={small}>Quantity</span><input className="field" inputMode="decimal" value={qty} onChange={(e) => {
+        <label><span className={small}>Quantity</span><input className="field" aria-invalid={l.quantity === 0} inputMode="decimal" value={qty} onChange={(e) => {
           setQty(e.target.value);
           const q = Math.max(0, Number(e.target.value) || 0);
           // Your cost moves with the quantity, so the margin stays honest when hours change.

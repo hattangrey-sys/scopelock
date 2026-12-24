@@ -37,7 +37,7 @@ export function RecordPayment({ jobId, invoiceId = null, today, suggested, max, 
   const [open, setOpen] = useState(false), [p, setP] = useState({ kind: invoiceId ? "payment" : "deposit", cents: suggested, method: "e-transfer", on: today, note: "" }), { run, busy } = useAct();
   return (
     <>
-      <button className={invoiceId ? "btn btn-lime" : "btn btn-line btn-sm"} onClick={() => { setP({ ...p, cents: suggested, kind: invoiceId ? (max ? "payment" : "refund") : "deposit" }); setOpen(true); }}>{label ?? (invoiceId ? "Record a payment" : "Record a deposit")}</button>
+      <button className={invoiceId ? (max ? "btn btn-lime" : "btn btn-line") : "btn btn-line btn-sm"} onClick={() => { setP({ ...p, cents: suggested, kind: invoiceId ? (max ? "payment" : "refund") : "deposit" }); setOpen(true); }}>{label ?? (invoiceId ? "Record a payment" : "Record a deposit")}</button>
       <Sheet open={open} onClose={() => setOpen(false)} title={p.kind === "refund" ? "Record a refund" : invoiceId ? "Record a payment" : "Record a deposit"}>
         <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if ((await run(() => recordPayment({ jobId, invoiceId, kind: p.kind as "payment", amountCents: p.cents, method: p.method, receivedOn: p.on, note: p.note }), { done: p.kind === "refund" ? "Refund recorded" : "Payment recorded" })) !== undefined) setOpen(false); }}>
           <p className="text-sm text-muted">This notes money that has already changed hands. ScopeLock doesn&apos;t take or move payments.</p>
