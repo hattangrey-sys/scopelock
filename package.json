@@ -1,14 +1,19 @@
 {
   "name": "scopelock",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Contractor scope protection and job management",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off",
+    "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
+    "eval:rules": "tsx scripts/eval-rules.ts",
+    "eval:claude": "tsx --env-file=.env scripts/eval-claude.ts"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/archivo": "^5.3.1",

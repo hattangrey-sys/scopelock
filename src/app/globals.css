@@ -1,0 +1,93 @@
+@import "@fontsource-variable/archivo/wdth.css";
+@import "tailwindcss";
+
+/* Dark is the working theme. "Sunlight" is a high-contrast light theme for reading a phone outdoors. */
+:root {
+  color-scheme: dark;
+  --bg: #16181a; --well: #0e1011; --panel: #1b1e20; --raised: #24282a;
+  --line: #2b3032; --line-strong: #41484a;
+  --ink: #f5f6f4; --soft: #c5cac6; --muted: #979e98;
+  --lime: #c6f135; --lime-ink: #14180a; --lime-text: #c6f135; --lime-wash: #c6f13514;
+  --amber: #ffb020; --amber-text: #ffc04d; --amber-wash: #ffb02014;
+  --red: #ff5c5c; --red-text: #ff8080; --red-wash: #ff5c5c17;
+  --series-1: #86a818; --series-2: #4f8fd6;
+  --shadow: 0 1px 0 #ffffff08 inset, 0 12px 32px -16px #000c;
+}
+[data-theme="sun"] {
+  color-scheme: light;
+  --bg: #f3f4f0; --well: #e8eae4; --panel: #ffffff; --raised: #eef0ea;
+  --line: #d5d9d0; --line-strong: #9aa196;
+  --ink: #101210; --soft: #30352f; --muted: #555c54;
+  --lime: #c6f135; --lime-ink: #14180a; --lime-text: #456000; --lime-wash: #7fa1001a;
+  --amber: #d98a00; --amber-text: #8a5200; --amber-wash: #d98a001a;
+  --red: #c92a2a; --red-text: #b01f1f; --red-wash: #c92a2a12;
+  --series-1: #5e7d00; --series-2: #2f6fbf;
+  --shadow: 0 1px 2px #0001, 0 12px 28px -18px #0003;
+}
+
+@theme inline {
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--bg); --color-well: var(--well); --color-panel: var(--panel); --color-raised: var(--raised);
+  --color-line: var(--line); --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink); --color-soft: var(--soft); --color-muted: var(--muted);
+  --color-lime: var(--lime); --color-lime-ink: var(--lime-ink); --color-lime-text: var(--lime-text); --color-lime-wash: var(--lime-wash);
+  --color-amber: var(--amber); --color-amber-text: var(--amber-text); --color-amber-wash: var(--amber-wash);
+  --color-red: var(--red); --color-red-text: var(--red-text); --color-red-wash: var(--red-wash);
+  --color-series-1: var(--series-1); --color-series-2: var(--series-2);
+  --shadow-panel: var(--shadow);
+}
+
+@layer base {
+  * { border-color: var(--line); }
+  html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+  body { color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, .wide { font-stretch: 116%; font-weight: 640; letter-spacing: -0.012em; line-height: 1.18; text-wrap: balance; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.08rem; } h3 { font-size: 0.97rem; }
+  p { text-wrap: pretty; }
+  button, summary, [role="button"], label[for] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--lime-text); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: var(--lime); color: var(--lime-ink); }
+  input, select, textarea { font: inherit; }
+  dialog { color: inherit; }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-[0.94rem] font-semibold whitespace-nowrap transition-[background,border-color,transform,opacity] duration-150 active:scale-[0.985] disabled:opacity-50; }
+  .btn-lime { @apply bg-lime text-lime-ink hover:brightness-110; }
+  .btn-line { @apply border border-line-strong bg-transparent text-ink hover:bg-raised; }
+  .btn-quiet { @apply text-soft hover:bg-raised hover:text-ink; }
+  .btn-red { @apply bg-red text-white; }
+  [data-theme="sun"] .btn-red, .btn-red { color: #1a0505; }
+  [data-theme="sun"] .btn-red { color: #fff; }
+  .btn-sm { @apply min-h-9 rounded-md px-3 text-sm; }
+  .field { @apply block w-full rounded-lg border border-line-strong bg-well px-3 py-2.5 text-base text-ink placeholder:text-muted focus:border-lime-text focus:outline-none sm:text-[0.94rem]; }
+  [data-theme="sun"] .field { background: #fff; }
+  select.field { @apply appearance-none bg-no-repeat pr-9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23889088' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-position: right 0.8rem center; }
+  .field[aria-invalid="true"] { border-color: var(--red); }
+  .panel { @apply rounded-xl border border-line bg-panel; box-shadow: var(--shadow); }
+  .link { @apply font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-lime-text; }
+  .rows > * + * { border-top: 1px solid var(--line); }
+}
+
+/* The scope line. Agreed work sits inside a lime bracket; anything outside it is dashed amber until it's approved. */
+@utility scope-in {
+  position: relative; padding-left: 1.15rem;
+  &::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 0.6rem; border: solid var(--lime-text); border-width: 2px 0 2px 2px; border-radius: 3px 0 0 3px; pointer-events: none; }
+}
+@utility scope-out {
+  position: relative; padding-left: 1.15rem;
+  &::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 0.6rem; border: dashed var(--amber); border-width: 2px 0 2px 2px; border-radius: 3px 0 0 3px; pointer-events: none; }
+}
+
+.sheet { @apply m-auto w-[min(34rem,calc(100vw-1.5rem))] rounded-2xl border border-line-strong bg-panel p-0; max-height: min(90dvh, 52rem); }
+.sheet::backdrop { background: #000a; backdrop-filter: blur(2px); }
+.sheet[open] { animation: rise 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (max-width: 640px) { .sheet { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 1.1rem 1.1rem 0 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pulse-line { 50% { opacity: 0.35; } }
+.skeleton { @apply rounded-lg bg-raised; animation: pulse-line 1.4s ease-in-out infinite; }
+.no-bar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@media print { .no-print { display: none !important; } html, body { background: #fff; } }

@@ -193,6 +193,18 @@ export async function voidChangeOrder(ctx: Ctx, id: string) {
   await log(ctx, co.jobId, "change_order.void", `Cancelled ${docNumber("change_order", co.number)}`);
 }
 
+/** What the customer would see if this were sent now. Nothing is stored. */
+export async function previewQuote(ctx: Ctx, jobId: string) {
+  const { job, customer } = await getJob(ctx, jobId);
+  const q = await quoteOf(ctx, jobId);
+  return quoteSnapshot(ctx, job, customer, q, q.version + 1);
+}
+export async function previewChangeOrder(ctx: Ctx, id: string) {
+  const co = await getChangeOrder(ctx, id);
+  const { job, customer } = await getJob(ctx, co.jobId);
+  return changeOrderSnapshot(ctx, job, customer, co, co.version + 1);
+}
+
 // ---- The customer's decision ------------------------------------------------------------------------------------
 
 export type Decision = {
