@@ -67,7 +67,7 @@ export async function createInvoice(ctx: Ctx, jobId: string, pick?: { quote: boo
   const cos = pick ? open.changeOrders.filter((c) => pick.changeOrderIds.includes(c.id)) : open.changeOrders;
   if (!quote && !cos.length) throw new UserError("There's no approved work left to invoice on this job.");
   const b = ctx.business;
-  const issueDate = today(b.timezone);
+  const issueDate = today(b.timezone, ctx.at);
   const [inv] = await ctx.tx.insert(schema.invoices).values({
     businessId: b.id, jobId, number: await nextNumber(ctx, "invoice"), taxes: b.taxes, issueDate, dueDate: addDays(issueDate, b.terms.paymentDays), terms: b.terms.paymentTerms,
   }).returning();
@@ -86,7 +86,7 @@ export async function getInvoice(ctx: Ctx, id: string) {
   const [inv] = await ctx.tx.select().from(schema.invoices).where(eq(schema.invoices.id, id));
   if (!inv) throw new NotFoundError("That invoice");
   const payments = await ctx.tx.select().from(schema.payments).where(eq(schema.payments.invoiceId, id)).orderBy(schema.payments.receivedOn);
-  return { inv, payments, ...invoiceState(inv, payments, today(ctx.business.timezone)) };
+  return { inv, payments, ...invoiceState(inv, payments, today(ctx.business.timezone, ctx.at)) };
 }
 
 export async function updateInvoice(ctx: Ctx, id: string, input: { discountCents: number; issueDate: string; dueDate: string; notes: string | null; terms: string | null }) {
@@ -113,7 +113,7 @@ export async function sendInvoice(ctx: Ctx, id: string) {
   const { inv } = await getInvoice(ctx, id);
   if (inv.status !== "draft") throw new UserError("This invoice was already sent.");
   await addVersion(ctx, inv.jobId, inv.id, await invoiceSnapshot(ctx, inv, 1));
-  await ctx.tx.update(schema.invoices).set({ status: "sent", version: 1, sentAt: new Date() }).where(eq(schema.invoices.id, id));
+  await ctx.tx.update(schema.invoices).set({ status: "sent", version: 1, sentAt: (ctx.at ?? new Date()) }).where(eq(schema.invoices.id, id));
   await log(ctx, inv.jobId, "invoice.sent", `Made invoice ${docNumber("invoice", inv.number)} available to the customer`);
 }
 
@@ -132,7 +132,7 @@ export async function recordPayment(ctx: Ctx, input: {
 }) {
   await getJob(ctx, input.jobId);
   if (input.amountCents <= 0) throw new UserError("Enter an amount above zero.");
-  if (input.receivedOn > today(ctx.business.timezone)) throw new UserError("That date is in the future.");
+  if (input.receivedOn > today(ctx.business.timezone, ctx.at)) throw new UserError("That date is in the future.");
   if (input.invoiceId) {
     const x = await getInvoice(ctx, input.invoiceId);
     if (x.inv.jobId !== input.jobId) throw new NotFoundError("That invoice");

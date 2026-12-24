@@ -19,7 +19,7 @@ const locked = "This was approved, so it can't be changed. Use a change order fo
 export function snapshotBase(ctx: Ctx, job: Job, customer: Customer) {
   const b = ctx.business;
   return {
-    issuedOn: today(b.timezone), currency: b.currency, locale: b.locale,
+    issuedOn: today(b.timezone, ctx.at), currency: b.currency, locale: b.locale,
     business: {
       name: b.name, email: b.email, phone: b.phone, address: join(b.address, b.city, b.region, b.postalCode), taxNumber: b.taxNumber,
       brandColor: b.brandColor, logoFileId: b.logoFileId,
@@ -38,7 +38,7 @@ export const snapshotLines = (lines: LineItem[], group?: string): DocumentSnapsh
 
 export async function addVersion(ctx: Ctx, jobId: string, docId: string, snapshot: DocumentSnapshot) {
   const [v] = await ctx.tx.insert(schema.documentVersions).values({
-    businessId: ctx.business.id, jobId, docType: snapshot.type, docId, version: snapshot.version, snapshot, sha256: snapshotHash(snapshot),
+    businessId: ctx.business.id, jobId, docType: snapshot.type, docId, version: snapshot.version, snapshot, sha256: snapshotHash(snapshot), createdAt: ctx.at,
   }).returning();
   return v;
 }
@@ -89,11 +89,11 @@ export async function sendQuote(ctx: Ctx, jobId: string) {
   const lines = await linesOf(ctx, { quoteId: q.id });
   if (!lines.some((l) => !l.optional)) throw new UserError("Add at least one priced line before you send this quote.");
   if (!(await currentScope(ctx, jobId)).some((s) => s.kind === "included")) throw new UserError("Add at least one line under “Included” so there's an agreed scope to protect.");
-  const t = today(ctx.business.timezone);
+  const t = today(ctx.business.timezone, ctx.at);
   const validUntil = q.validUntil && q.validUntil >= t ? q.validUntil : addDays(t, ctx.business.terms.quoteValidDays);
   const version = q.version + 1;
   const v = await addVersion(ctx, jobId, q.id, await quoteSnapshot(ctx, job, customer, { ...q, validUntil }, version));
-  await ctx.tx.update(schema.quotes).set({ status: "sent", version, sentAt: new Date(), decidedAt: null, validUntil }).where(eq(schema.quotes.id, q.id));
+  await ctx.tx.update(schema.quotes).set({ status: "sent", version, sentAt: (ctx.at ?? new Date()), decidedAt: null, validUntil }).where(eq(schema.quotes.id, q.id));
   if (job.status === "draft") await ctx.tx.update(schema.jobs).set({ status: "quoted" }).where(eq(schema.jobs.id, jobId));
   await log(ctx, jobId, "quote.sent", `Made quote ${docNumber("quote", q.number)} version ${version} available to ${customer.name}`);
   return v;
@@ -178,7 +178,7 @@ export async function sendChangeOrder(ctx: Ctx, id: string, opts?: { reissue?: b
   if (!(await linesOf(ctx, { changeOrderId: id })).length) throw new UserError("Add at least one priced line. For free work, price it and then discount it, so the customer sees what it's worth.");
   const version = co.version + 1;
   const v = await addVersion(ctx, co.jobId, co.id, await changeOrderSnapshot(ctx, job, customer, co, version));
-  await ctx.tx.update(schema.changeOrders).set({ status: "sent", version, sentAt: opts?.reissue ? co.sentAt : new Date(), decidedAt: null }).where(eq(schema.changeOrders.id, id));
+  await ctx.tx.update(schema.changeOrders).set({ status: "sent", version, sentAt: opts?.reissue ? co.sentAt : (ctx.at ?? new Date()), decidedAt: null }).where(eq(schema.changeOrders.id, id));
   await log(ctx, co.jobId, "change_order.sent", opts?.reissue
     ? `Updated ${docNumber("change_order", co.number)} to version ${version}, because the project total changed`
     : `Made ${docNumber("change_order", co.number)} version ${version} available to ${customer.name}`);
@@ -188,7 +188,7 @@ export async function sendChangeOrder(ctx: Ctx, id: string, opts?: { reissue?: b
 export async function voidChangeOrder(ctx: Ctx, id: string) {
   const co = await getChangeOrder(ctx, id);
   if (co.status === "approved") throw new UserError("The customer approved this. To undo it, send another change order with a credit.");
-  await ctx.tx.update(schema.changeOrders).set({ status: "void", decidedAt: new Date() }).where(eq(schema.changeOrders.id, id));
+  await ctx.tx.update(schema.changeOrders).set({ status: "void", decidedAt: (ctx.at ?? new Date()) }).where(eq(schema.changeOrders.id, id));
   await ctx.tx.update(schema.requestItems).set({ decision: "pending", changeOrderId: null, goodwillCents: 0, decidedAt: null }).where(eq(schema.requestItems.changeOrderId, id));
   await log(ctx, co.jobId, "change_order.void", `Cancelled ${docNumber("change_order", co.number)}`);
 }
@@ -218,7 +218,7 @@ export async function decide(ctx: Ctx, d: Decision) {
   const { job } = await getJob(ctx, doc.jobId);
   if (d.docType === "quote") {
     const q = doc as Quote;
-    if (d.action === "approved" && q.validUntil && q.validUntil < today(ctx.business.timezone))
+    if (d.action === "approved" && q.validUntil && q.validUntil < today(ctx.business.timezone, ctx.at))
       throw new UserError(`This quote expired on ${day(q.validUntil, ctx.business)}. Ask for an updated one.`);
     const lines = await linesOf(ctx, { quoteId: q.id });
     const picked = lines.filter((l) => l.optional && d.optionIds.includes(l.id));
@@ -236,9 +236,9 @@ export async function decide(ctx: Ctx, d: Decision) {
 
   await ctx.tx.insert(schema.approvals).values({
     businessId: ctx.business.id, jobId: doc.jobId, documentVersionId: version.id, docId: d.docId, action: d.action, signerName: d.signerName, comment: d.comment,
-    statement: d.action === "approved" ? version.snapshot.approvalStatement : null, linkId: d.linkId, ip: d.ip, userAgent: d.userAgent,
+    statement: d.action === "approved" ? version.snapshot.approvalStatement : null, linkId: d.linkId, ip: d.ip, userAgent: d.userAgent, createdAt: ctx.at,
   });
-  const now = new Date();
+  const now = (ctx.at ?? new Date());
   await ctx.tx.update(table).set({ status: d.action, decidedAt: now }).where(eq(table.id, d.docId));
   const label = `${d.docType === "quote" ? "quote " : ""}${version.snapshot.number} version ${version.version}`;
   await log(ctx, doc.jobId, `${d.docType}.${d.action}`, `${d.signerName} ${d.action} ${label}${d.comment ? `: “${d.comment}”` : ""}`, { sha256: version.sha256 });

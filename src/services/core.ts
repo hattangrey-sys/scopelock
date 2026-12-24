@@ -11,8 +11,11 @@ export type Customer = typeof schema.customers.$inferSelect;
 export type ScopeItem = typeof schema.scopeItems.$inferSelect;
 export type LineItem = typeof schema.lineItems.$inferSelect;
 
-/** Everything a service needs: a tenant-scoped transaction, the business, and who is acting. */
-export type Ctx = { tx: Tx; business: Business; actor: string };
+/**
+ * Everything a service needs: a tenant-scoped transaction, the business, and who is acting. `at` backdates records and
+ * is set in exactly one place, the sample data of a demo workspace, so its history doesn't all say "just now".
+ */
+export type Ctx = { tx: Tx; business: Business; actor: string; at?: Date };
 
 export async function nextNumber(ctx: Ctx, kind: string): Promise<number> {
   const [row] = await ctx.tx.insert(schema.counters).values({ businessId: ctx.business.id, kind, value: 1 })
@@ -22,7 +25,7 @@ export async function nextNumber(ctx: Ctx, kind: string): Promise<number> {
 }
 
 export async function log(ctx: Ctx, jobId: string | null, type: string, summary: string, data?: Record<string, unknown>) {
-  await ctx.tx.insert(schema.activity).values({ businessId: ctx.business.id, jobId, actor: ctx.actor, type, summary, data });
+  await ctx.tx.insert(schema.activity).values({ businessId: ctx.business.id, jobId, actor: ctx.actor, type, summary, data, createdAt: ctx.at });
 }
 
 export async function getJob(ctx: Ctx, jobId: string): Promise<{ job: Job; customer: Customer }> {

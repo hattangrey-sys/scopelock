@@ -85,6 +85,17 @@ END $$;
 --> statement-breakpoint
 CREATE POLICY one_job ON jobs AS RESTRICTIVE USING (app_job() IS NULL OR id = app_job()) WITH CHECK (app_job() IS NULL OR id = app_job());
 --> statement-breakpoint
+-- A customer link also sees only its own customer's details, and no internal lists at all.
+CREATE POLICY own_customer ON customers AS RESTRICTIVE USING (app_job() IS NULL OR id IN (SELECT customer_id FROM jobs));
+--> statement-breakpoint
+CREATE POLICY staff_only ON workers AS RESTRICTIVE USING (app_job() IS NULL);
+--> statement-breakpoint
+CREATE POLICY staff_only ON ai_runs AS RESTRICTIVE USING (app_job() IS NULL);
+--> statement-breakpoint
+CREATE POLICY staff_only ON alert_snoozes AS RESTRICTIVE USING (app_job() IS NULL);
+--> statement-breakpoint
+CREATE POLICY staff_only ON memberships AS RESTRICTIVE USING (app_job() IS NULL);
+--> statement-breakpoint
 CREATE POLICY own ON memberships USING (business_id = app_business() OR user_id = app_user_id()) WITH CHECK (business_id = app_business());
 --> statement-breakpoint
 ALTER TABLE businesses ENABLE ROW LEVEL SECURITY;

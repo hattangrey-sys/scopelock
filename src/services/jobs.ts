@@ -39,12 +39,12 @@ export async function createJob(ctx: Ctx, input: {
   const b = ctx.business;
   const [job] = await ctx.tx.insert(schema.jobs).values({
     businessId: b.id, customerId: customer.id, number: await nextNumber(ctx, "job"), name: input.name, siteAddress: input.siteAddress,
-    description: input.description, startDate: input.startDate ?? null,
+    description: input.description, startDate: input.startDate ?? null, createdAt: ctx.at,
   }).returning();
   const totals = totalsColumns(input.lines, 0, b.taxes);
   const [quote] = await ctx.tx.insert(schema.quotes).values({
     businessId: b.id, jobId: job.id, number: await nextNumber(ctx, "quote"), ...totals, depositCents: roundCents((totals.totalCents * b.terms.depositPct) / 100),
-    terms: b.terms.quoteTerms, validUntil: addDays(today(b.timezone), b.terms.quoteValidDays),
+    terms: b.terms.quoteTerms, validUntil: addDays(today(b.timezone, ctx.at), b.terms.quoteValidDays),
   }).returning();
   await replaceLines(ctx, job.id, { quoteId: quote.id }, input.lines);
   await replaceOriginalScope(ctx, job.id, input.scope);
@@ -61,7 +61,7 @@ export async function setJobStatus(ctx: Ctx, jobId: string, status: "in_progress
   const quote = await quoteOf(ctx, jobId);
   if (status !== "cancelled" && quote.status !== "approved") throw new UserError("The customer hasn't approved the quote yet, so this job can't start.");
   await ctx.tx.update(schema.jobs).set({
-    status, completedAt: status === "completed" ? new Date() : null, progress: status === "completed" ? 100 : job.progress === 100 ? 90 : job.progress,
+    status, completedAt: status === "completed" ? (ctx.at ?? new Date()) : null, progress: status === "completed" ? 100 : job.progress === 100 ? 90 : job.progress,
   }).where(eq(schema.jobs.id, jobId));
   await log(ctx, jobId, `job.${status}`, `Marked the job ${STATUS_WORD[status]}`);
 }

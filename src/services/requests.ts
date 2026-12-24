@@ -25,11 +25,11 @@ export async function recordAiRun(ctx: Ctx, feature: string, run: AnalyseResult[
 /** Saves the message and the engine's reading of it. The caller runs the engine first, outside any transaction. */
 export async function saveRequest(ctx: Ctx, jobId: string, input: { channel: string; rawText: string }, result: AnalyseResult) {
   const [req] = await ctx.tx.insert(schema.requests).values({
-    businessId: ctx.business.id, jobId, channel: input.channel, rawText: input.rawText, engine: result.engine, engineNote: result.note, draftReply: result.draftReply || null,
+    businessId: ctx.business.id, jobId, channel: input.channel, rawText: input.rawText, engine: result.engine, engineNote: result.note, draftReply: result.draftReply || null, receivedAt: ctx.at, createdAt: ctx.at,
   }).returning();
   if (result.findings.length) await ctx.tx.insert(schema.requestItems).values(result.findings.map((f, position) => ({
     businessId: ctx.business.id, jobId, requestId: req.id, text: f.text, classification: f.classification, confidence: f.confidence, reason: f.reason, evidence: f.evidence,
-    action: f.action, suggestedHours: f.suggestedHours, suggestedMaterialsCents: f.suggestedMaterialsCents, position,
+    action: f.action, suggestedHours: f.suggestedHours, suggestedMaterialsCents: f.suggestedMaterialsCents, position, createdAt: ctx.at,
   })));
   await recordAiRun(ctx, "request", result.run);
   await log(ctx, jobId, "request.logged", `Logged a customer request: “${input.rawText.length > 120 ? `${input.rawText.slice(0, 117)}...` : input.rawText}”`, { requestId: req.id });
@@ -79,14 +79,14 @@ export async function priceItems(ctx: Ctx, ids: string[], opts?: { free?: boolea
     lines, discountCents: opts?.free ? gross : 0, taxes: quote.taxes, daysImpact: 0,
   });
   for (const i of items) await ctx.tx.update(schema.requestItems).set({
-    decision: opts?.free ? "goodwill" : "billable", goodwillCents: opts?.free ? (itemValue(i, ctx.business.rates) ?? lineAmount(1, ctx.business.rates.labourRateCents)) : 0, changeOrderId: co.id, decidedAt: new Date(),
+    decision: opts?.free ? "goodwill" : "billable", goodwillCents: opts?.free ? (itemValue(i, ctx.business.rates) ?? lineAmount(1, ctx.business.rates.labourRateCents)) : 0, changeOrderId: co.id, decidedAt: (ctx.at ?? new Date()),
   }).where(eq(schema.requestItems.id, i.id));
   return co;
 }
 
 export async function decideItem(ctx: Ctx, id: string, decision: "included" | "goodwill" | "declined" | "clarify" | "pending", goodwillCents = 0) {
   const [item] = await openItems(ctx, [id]);
-  await ctx.tx.update(schema.requestItems).set({ decision, goodwillCents: decision === "goodwill" ? Math.max(0, goodwillCents) : 0, decidedAt: decision === "pending" ? null : new Date() })
+  await ctx.tx.update(schema.requestItems).set({ decision, goodwillCents: decision === "goodwill" ? Math.max(0, goodwillCents) : 0, decidedAt: decision === "pending" ? null : (ctx.at ?? new Date()) })
     .where(eq(schema.requestItems.id, id));
   const word = { included: "already part of the agreement", goodwill: "free, as a goodwill gesture", declined: "not going ahead", clarify: "waiting on the customer to explain", pending: "undecided again" }[decision];
   await log(ctx, item.jobId, "request.decided", `Marked “${item.text}” as ${word}`);
