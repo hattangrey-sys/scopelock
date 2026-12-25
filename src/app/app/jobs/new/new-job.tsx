@@ -3,14 +3,17 @@ import { Camera, Sparkles, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { createJob, draftQuote } from "@/app/app/actions";
 import { PageHead } from "@/components/bits";
-import { bare, LinesEditor, ScopeEditor, Totals, withKeys, type ELine, type EScope, type Fmt } from "@/components/editors";
+import { bare, HistoryHints, LinesEditor, scaleLines, ScopeEditor, Totals, withKeys, type ELine, type EScope, type Fmt } from "@/components/editors";
 import { Area, Choice, TextField, useAct } from "@/components/ui";
 import { Dictate, UploadButton, type Uploaded } from "@/components/upload";
+import { JOB_TYPES, type JobType } from "@/lib/scope/job-type";
 import type { RateSettings, TaxLine } from "@/lib/settings";
+import type { Suggestion } from "@/services/learning";
 
 const EMPTY = { name: "", phone: "", email: "", address: "", city: "", region: "", postalCode: "", notes: "" };
 
-export function NewJob({ customers, fmt, rates, taxes, describe, customerId: preset, photosRead, metric }: {
+export function NewJob({ customers, fmt, rates, taxes, describe, customerId: preset, photosRead, metric, history }: {
+  history: Suggestion[];
   customers: { id: string; name: string; address: string }[]; fmt: Fmt; rates: RateSettings; taxes: TaxLine[]; describe: string; customerId: string; photosRead: boolean; metric: boolean;
 }) {
   const { run, busy } = useAct();
@@ -18,13 +21,14 @@ export function NewJob({ customers, fmt, rates, taxes, describe, customerId: pre
   const [description, setDescription] = useState(describe), [files, setFiles] = useState<Uploaded[]>([]);
   const [draft, setDraft] = useState<{ note: string | null; questions: string[]; engine: string } | null>(null);
   const [name, setName] = useState(""), [site, setSite] = useState(""), [start, setStart] = useState("");
+  const [type, setType] = useState<JobType>("interior"), learned = history.filter((h) => h.type === type);
   const [scope, setScope] = useState<EScope[]>([]), [lines, setLines] = useState<ELine[]>([]);
 
   const read = async () => {
     const d = await run(() => draftQuote({ description, fileIds: files.map((f) => f.id) }), { stay: true });
     if (!d) return;
     setScope(withKeys([...d.included.map((text) => ({ kind: "included" as const, text })), ...d.excluded.map((text) => ({ kind: "excluded" as const, text })), ...d.conditions.map((text) => ({ kind: "condition" as const, text })), ...d.assumptions.map((text) => ({ kind: "assumption" as const, text }))]));
-    setLines(withKeys(d.lines)); setName(d.jobName); if (d.startDate) setStart(d.startDate); setDraft({ note: d.note, questions: d.questions, engine: d.engine });
+    setLines(withKeys(d.lines)); setName(d.jobName); setType(d.type); if (d.startDate) setStart(d.startDate); setDraft({ note: d.note, questions: d.questions, engine: d.engine });
     if (!site) setSite(customers.find((c) => c.id === customerId)?.address ?? [fresh.address, fresh.city].filter(Boolean).join(", "));
     window.scrollTo({ top: 0 });
   };
@@ -37,7 +41,7 @@ export function NewJob({ customers, fmt, rates, taxes, describe, customerId: pre
     setTimeout(() => { const box = top.current?.querySelector<HTMLElement>("[aria-invalid=true]"); box?.scrollIntoView({ block: "center" }); box?.focus({ preventScroll: true }); }, 0);
   };
   const create = () => run(() => createJob({
-    customerId: customerId === "new" || !customerId ? null : customerId, newCustomer: customerId === "new" ? fresh : null, name, siteAddress: site, description, startDate: start, scope: scope.map(({ kind, text }) => ({ kind, text })).filter((s) => s.text.trim()), lines: lines.map(bare), fileIds: files.map((f) => f.id),
+    customerId: customerId === "new" || !customerId ? null : customerId, newCustomer: customerId === "new" ? fresh : null, name, type, siteAddress: site, description, startDate: start, scope: scope.map(({ kind, text }) => ({ kind, text })).filter((s) => s.text.trim()), lines: lines.map(bare), fileIds: files.map((f) => f.id),
   }), { done: "Quote saved", to: (id) => `/app/jobs/${id}/quote` });
 
   const who = (
@@ -74,11 +78,11 @@ export function NewJob({ customers, fmt, rates, taxes, describe, customerId: pre
       <div className="grid gap-10 lg:grid-cols-[1fr_19rem]">
         <div className="grid min-w-0 gap-10">
           <section ref={top} className="grid gap-4 sm:grid-cols-2">{who.props.children ? <div className="sm:col-span-2">{who}</div> : null}
-            <TextField label="Job name" aria-invalid={(tried && !name.trim()) || undefined} value={name} onChange={setName} placeholder="Living room repaint" /><TextField label="Start date, if you know it" type="date" value={start} onChange={setStart} /><TextField className="sm:col-span-2" label="Job address" value={site} onChange={setSite} /></section>
+            <TextField label="Job name" aria-invalid={(tried && !name.trim()) || undefined} value={name} onChange={setName} placeholder="Living room repaint" /><Choice label="Kind of work" value={type} onChange={(v) => setType(v as JobType)} options={Object.entries(JOB_TYPES)} /><TextField label="Start date, if you know it" type="date" value={start} onChange={setStart} /><TextField label="Job address" value={site} onChange={setSite} /></section>
           <section><h2 className="mb-4 text-[1.2rem]!">What you&apos;re agreeing to</h2><ScopeEditor value={scope} onChange={setScope} /></section>
-          <section><h2 className="mb-1 text-[1.2rem]!">Prices</h2><LinesEditor value={lines} onChange={setLines} fmt={fmt} rates={rates} allowOptional /></section>
+          <section><h2 className="mb-1 text-[1.2rem]!">Prices</h2><HistoryHints suggestions={learned} lines={lines} onChange={setLines} /><LinesEditor value={lines} onChange={setLines} fmt={fmt} rates={rates} allowOptional /></section>
         </div>
-        <aside className="lg:sticky lg:top-8 lg:self-start"><div className="panel p-5"><Totals lines={lines} discountCents={0} taxes={taxes} fmt={fmt} /><button className="btn btn-lime mt-5 w-full" disabled={busy} onClick={save}>{busy ? "Saving..." : "Save the quote"}</button><button className="btn btn-quiet mt-1 w-full" onClick={() => setDraft(null)}>Back to the description</button></div></aside>
+        <aside className="lg:sticky lg:top-8 lg:self-start"><div className="panel p-5"><Totals lines={lines} discountCents={0} taxes={taxes} fmt={fmt} targetPct={rates.targetMarginPct} onScale={(k) => setLines(scaleLines(lines, k))} /><button className="btn btn-lime mt-5 w-full" disabled={busy} onClick={save}>{busy ? "Saving..." : "Save the quote"}</button><button className="btn btn-quiet mt-1 w-full" onClick={() => setDraft(null)}>Back to the description</button></div></aside>
       </div>
     </div>
   );

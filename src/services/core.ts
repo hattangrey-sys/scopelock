@@ -51,7 +51,7 @@ export async function replaceLines(ctx: Ctx, jobId: string, parent: LineParent, 
     await ctx.tx.insert(t).values(lines.map((l, position) => ({
       businessId: ctx.business.id, jobId, ...parent, kind: l.kind, description: l.description, quantity: l.quantity, unit: l.unit,
       unitPriceCents: l.unitPriceCents, amountCents: lineAmount(l.quantity, l.unitPriceCents), costCents: l.costCents,
-      optional: l.optional ?? false, selected: l.optional ? (l.selected ?? false) : true, position,
+      optional: l.optional ?? false, selected: l.optional ? (l.selected ?? false) : true, basis: l.basis ?? null, position,
     })));
 }
 

@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 
 /** Each hash needs about 128 MB, so they take turns: a few people logging in at once can't use up a small server's memory. */
 let turn: Promise<unknown> = Promise.resolve();
@@ -27,6 +27,10 @@ export async function verifyPassword(password: string, stored: string) {
 }
 
 export const randomToken = () => randomBytes(32).toString("base64url");
+// No I, L, O, U, 0 or 1, which are easy to misread on paper. 12 characters is about 58 bits.
+const LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+export const recoveryCode = () => Array.from({ length: 12 }, () => LETTERS[randomInt(LETTERS.length)]).join("").replace(/(.{4})(.{4})(.{4})/, "$1-$2-$3");
+export const tidyCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 
 function secret() {

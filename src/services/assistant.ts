@@ -5,6 +5,8 @@ import { claude, claudeConfigured, claudeModel, describeAiError, type Usage } fr
 import { addDays, ago, day, docNumber, money, plural, today, zonedToUtc } from "@/lib/format";
 import { alertsFor, loadBook, monthly, sumBook, type JobFigures } from "./book";
 import { currentScope, type Ctx } from "./core";
+import { learn } from "./learning";
+import { describePrice, searchPrices } from "./prices";
 import { appointmentsBetween } from "./records";
 
 export type Row = { label: string; detail: string; value?: string; href: string };
@@ -137,6 +139,27 @@ export const TOOLS: Record<string, Tool> = {
       return summary(ctx, hits[0]);
     },
   },
+  price_lookup: {
+    description: "What the contractor's own price book says a product costs. These are prices they typed or imported, with a date, never live supplier prices. arg: words from the product name",
+    arg: "product",
+    run: async (ctx, _book, arg) => {
+      const link = { label: "Open the price book", href: "/app/prices" };
+      const q = arg.replace(/[?.!,]/g, " ").trim(), found = q ? await searchPrices(ctx, q, 8) : [];
+      if (!found.length) return { text: q ? `Nothing in your price book matches “${q}”. I only know prices you've added yourself.` : "Which product? Tell me part of its name.", link };
+      return { text: found.length === 1 ? `${describePrice(found[0], ctx.business)}. That's from ${found[0].supplier || "your price book"}, priced ${day(found[0].pricedOn, ctx.business)}.` : `${found.length} products match “${q}”.`,
+        rows: found.map((p) => ({ label: p.name, detail: `${p.supplier || "Added by you"}, priced ${day(p.pricedOn, ctx.business)}`, value: `${money(p.costCents, ctx.business)}/${p.unit}`, href: `/app/prices?q=${encodeURIComponent(p.name)}` })), link };
+    },
+  },
+  estimate_accuracy: {
+    description: "How finished jobs compared with their estimates, by type of work: hours, labour and materials. Uses only finished jobs with recorded costs",
+    run: async (_ctx, book) => {
+      const types = learn(book), link = { label: "See the comparison", href: "/app/insights#finished" };
+      if (!types.length) return { text: "I can't tell yet. This needs finished jobs with their hours and materials recorded.", link };
+      const over = types.filter((t) => t.labour && t.labour.over * 2 > t.labour.jobs && t.labour.pct > 5);
+      return { text: over.length ? over.slice(0, 2).map((t) => `${t.name}: ${t.labour!.over} of ${plural(t.labour!.jobs, "finished job")} took more labour than planned, typically ${t.labour!.pct}% more.`).join(" ") : `Your labour estimates are holding up across ${plural(types.reduce((n, t) => n + t.jobs, 0), "finished job")}.`,
+        rows: types.map((t) => ({ label: t.name, detail: `${plural(t.jobs, "finished job")}${t.hours ? `. ${t.hours.actual} hours worked, ${t.hours.planned} planned` : ""}`, value: t.marginPct === null ? undefined : `${t.marginPct}% margin`, href: "/app/insights#finished" })), link };
+    },
+  },
   new_quote: {
     description: "Start a new quote. Opens the quote builder with the description filled in; it does not create or send anything. arg: the work described",
     arg: "description",
@@ -188,6 +211,9 @@ export function route(q: string): { tool: string; arg: string } | null {
   if (has(/\b(create|make|write|start|draft|new|prepare|build)\b.{0,30}\b(quote|estimate|job)\b/) && !has(/^(which|what|how|show|list)\b/))
     return { tool: "new_quote", arg: q.replace(/^.*?\b(quote|estimate|job)\b\s*(for\s+(this|a|my|the)\s+(new\s+)?customer)?\s*[:.,-]?\s*(for|to)?\s*/i, "").trim() };
   if (has(/\b(everything|going on|happened|happening|tell me about|update me|status of|how('s| is) the)\b|summar/) && !has(/\b(attention|today|week)\b/)) return { tool: "job_summary", arg: q };
+  if (has(/\b(underestimat|overestimat|how accurate|accurate are|actual hours|took longer|longer than (planned|quoted|estimated)|(run|ran|running|go|going) over)/)) return { tool: "estimate_accuracy", arg: "" };
+  const product = q.match(/\b(?:price (?:of|for)|cost of|pay for)\s+(.+)$/i) ?? q.match(/how much (?:does|do)\s+(.+?)\s+cost\b/i);
+  if (product && !has(/\b(quote|job|change order|invoice)s?\b/)) return { tool: "price_lookup", arg: product[1].replace(/^(a|an|the|my|some)\s+/i, "").replace(/^(gallons?|litres?|pails?|quarts?|cans?) of\s+/i, "").replace(/[?.!]+$/, "").trim() };
   if (has(/\b(los(e|ing|s)|unprofitable|negative|bleeding)\b/) && has(/money|job|profit|margin|loss/)) return { tool: "losing_money", arg: "" };
   if (has(/\b(overdue|late|past due)\b/)) return { tool: "overdue_invoices", arg: "" };
   if (has(/change orders?/)) return { tool: "open_change_orders", arg: "" };
@@ -203,7 +229,7 @@ export function route(q: string): { tool: string; arg: string } | null {
 
 export const SUGGESTIONS = [
   "How much money am I waiting to receive?", "Which jobs have outstanding change orders?", "What extra work has been requested this week?", "Which jobs are losing money?",
-  "Which customers haven't approved their quotes?", "How much profit did I make last month?",
+  "Which customers haven't approved their quotes?", "How much profit did I make last month?", "Which jobs do I underestimate?",
 ];
 
 async function builtIn(ctx: Ctx, book: JobFigures[], q: string): Promise<Answer> {

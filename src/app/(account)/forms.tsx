@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { forgot, logIn, openDemo, reset, signUp } from "./actions";
+import { forgot, logIn, openDemo, recover, reset, signUp } from "./actions";
 import { TextField, useAct } from "@/components/ui";
 
 const Card = ({ title, sub, children, foot }: { title: string; sub?: React.ReactNode; children: React.ReactNode; foot?: React.ReactNode }) => (
@@ -25,9 +25,18 @@ export function SignUp() {
 }
 export function Forgot({ ready }: { ready: boolean }) {
   const [email, setEmail] = useState(""), [sent, setSent] = useState(false), { run, busy } = useAct();
-  if (!ready) return <Card title="Password reset isn't set up" sub="This server has no email service connected, so it can't send a reset link. Ask whoever runs it to connect one." foot={<Link className="link" href="/login">Back to log in</Link>}><span /></Card>;
+  const [byCode, setByCode] = useState(!ready);
+  if (byCode) return <Recover ready={ready} onEmail={() => setByCode(false)} />;
   if (sent) return <Card title="Check your email" sub={`If ${email} has an account, a link is on its way. It works for an hour.`} foot={<Link className="link" href="/login">Back to log in</Link>}><span /></Card>;
-  return <Card title="Reset your password" foot={<Link className="link" href="/login">Back to log in</Link>}><form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if ((await run(() => forgot({ email }), { stay: true })) !== undefined) setSent(true); }}><TextField label="Email" type="email" required value={email} onChange={setEmail} /><button className="btn btn-lime" disabled={busy}>Send the link</button></form></Card>;
+  return <Card title="Reset your password" foot={<Link className="link" href="/login">Back to log in</Link>}><form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if ((await run(() => forgot({ email }), { stay: true })) !== undefined) setSent(true); }}><TextField label="Email" type="email" required value={email} onChange={setEmail} /><button className="btn btn-lime" disabled={busy}>Send the link</button><button type="button" className="link justify-self-start text-sm" onClick={() => setByCode(true)}>Use a recovery code instead</button></form></Card>;
+}
+function Recover({ ready, onEmail }: { ready: boolean; onEmail: () => void }) {
+  const [v, setV] = useState({ email: "", code: "", password: "" }), { run, busy } = useAct();
+  return <Card title="Reset your password" sub="Use one of the recovery codes you saved from Settings, Login. This logs you out everywhere else." foot={<Link className="link" href="/login">Back to log in</Link>}>
+    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void run(() => recover(v), { to: "/app" }); }}>
+      <TextField label="Email" type="email" autoComplete="email" required value={v.email} onChange={(email) => setV({ ...v, email })} /><TextField label="Recovery code" required autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCD-EFGH-JKMN" value={v.code} onChange={(code) => setV({ ...v, code })} />
+      <TextField label="New password" type="password" autoComplete="new-password" minLength={10} required value={v.password} onChange={(password) => setV({ ...v, password })} hint="At least 10 characters." /><button className="btn btn-lime" disabled={busy}>Save and log in</button>
+      {ready ? <button type="button" className="link justify-self-start text-sm" onClick={onEmail}>Send me an email link instead</button> : <p className="text-sm text-muted">This server has no email service connected, so it can&apos;t send a reset link.</p>}</form></Card>;
 }
 export function Reset({ token }: { token: string }) {
   const [password, setPassword] = useState(""), { run, busy } = useAct();

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Figure, Section, Status } from "@/components/bits";
 import { day, docNumber, money } from "@/lib/format";
+import { KIND_NAME } from "@/lib/money";
 import type { JobData } from "./page";
 import { AddCost, NewInvoice, RecordPayment, RemoveCost } from "./money-actions";
 
@@ -22,11 +23,11 @@ export function MoneyTab({ d, today }: { d: JobData; today: string }) {
         </Section>
       </div>
       <div className="grid gap-10 lg:grid-cols-2">
-        <Section title="Costs" action={<AddCost jobId={f.job.id} today={today} rate={b.rates.labourCostCents} fmt={fmt} />}>
-          {d.costs.length ? <div className="rows border-y">{d.costs.map((c) => <div key={c.id} className="flex items-center justify-between gap-4 py-2.5"><span className="min-w-0"><span className="block truncate">{c.description}</span><span className="text-sm text-muted">{{ labour: "Labour", material: "Materials", other: "Other" }[c.kind]}{c.hours ? `, ${c.hours} hours` : ""}, {day(c.incurredOn, b)}{c.fileId ? <>, <a className="link" href={`/api/files/${c.fileId}`} target="_blank" rel="noreferrer">receipt</a></> : null}</span></span><span className="flex items-center gap-1">{m(c.amountCents)}<RemoveCost id={c.id} what={c.description} /></span></div>)}</div> : <p className="text-muted">Record hours and receipts as you go, and you&apos;ll see trouble before the job is over.</p>}
+        <Section title="Costs" action={<AddCost jobId={f.job.id} today={today} rate={b.rates.labourCostCents} workers={d.workers.filter((w) => w.active)} fmt={fmt} />}>
+          {d.costs.length ? <div className="rows border-y">{d.costs.map((c) => <div key={c.id} className="flex items-center justify-between gap-4 py-2.5"><span className="min-w-0"><span className="block truncate">{c.description}</span><span className="text-sm text-muted">{c.kind === "other" ? "Other" : KIND_NAME[c.kind]}{c.workerId ? `, ${d.workers.find((w) => w.id === c.workerId)?.name ?? "crew"}` : ""}{c.hours ? `, ${c.hours} hours` : ""}, {day(c.incurredOn, b)}{c.fileId ? <>, <a className="link" href={`/api/files/${c.fileId}`} target="_blank" rel="noreferrer">receipt</a></> : null}</span></span><span className="flex items-center gap-1">{m(c.amountCents)}<RemoveCost id={c.id} what={c.description} /></span></div>)}</div> : <p className="text-muted">Record hours and receipts as you go, and you&apos;ll see trouble before the job is over.</p>}
         </Section>
         <Section title="Payments" action={<RecordPayment jobId={f.job.id} today={today} suggested={f.quote.status === "approved" && !f.depositPaidCents ? f.quote.depositCents : 0} />}>
-          {d.payments.length ? <div className="rows border-y">{d.payments.map((x) => <div key={x.id} className="flex items-center justify-between gap-4 py-2.5"><span><span className="block">{{ payment: "Payment", deposit: "Deposit", refund: "Refund" }[x.kind]} by {x.method}</span><span className="text-sm text-muted">{day(x.receivedOn, b)}{x.note ? `. ${x.note}` : ""}{x.kind === "deposit" && !x.invoiceId ? ". Will come off the first invoice" : ""}</span></span><span className="font-medium">{x.kind === "refund" ? "-" : ""}{m(x.amountCents)}</span></div>)}</div> : <p className="text-muted">Nothing received yet.</p>}
+          {d.payments.length ? <div className="rows border-y">{d.payments.map((x) => <div key={x.id} className="flex items-center justify-between gap-4 py-2.5"><span><span className="block">{{ payment: "Payment", deposit: "Deposit", refund: "Refund" }[x.kind]} by {x.method}</span><span className="text-sm text-muted">{day(x.receivedOn, b)}{x.note ? `. ${x.note}` : ""}{x.kind !== "refund" && !x.invoiceId ? ". Will come off the next invoice" : ""}</span></span><span className="font-medium">{x.kind === "refund" ? "-" : ""}{m(x.amountCents)}</span></div>)}</div> : <p className="text-muted">Nothing received yet.</p>}
         </Section>
       </div>
     </div>

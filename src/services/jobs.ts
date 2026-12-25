@@ -5,6 +5,7 @@ import { addDays, docNumber, today } from "@/lib/format";
 import { roundCents, type PricedLine } from "@/lib/money";
 import { billingEnforced, planById } from "@/lib/plans";
 import type { JobStatus } from "@/db/schema";
+import { guessJobType, type JobType } from "@/lib/scope/job-type";
 import { getJob, log, nextNumber, quoteOf, replaceLines, totalsColumns, type Ctx } from "./core";
 import { replaceOriginalScope, type ScopeInput } from "./documents";
 
@@ -27,7 +28,7 @@ export async function updateCustomer(ctx: Ctx, id: string, input: CustomerInput)
 export const ACTIVE: JobStatus[] = ["draft", "quoted", "approved", "in_progress"];
 
 export async function createJob(ctx: Ctx, input: {
-  customerId: string; name: string; siteAddress: string | null; description: string | null; scope: ScopeInput; lines: PricedLine[]; startDate?: string | null;
+  customerId: string; name: string; siteAddress: string | null; description: string | null; scope: ScopeInput; lines: PricedLine[]; startDate?: string | null; type?: JobType | null;
 }) {
   const plan = planById(ctx.business.plan);
   if (billingEnforced() && plan.activeJobs != null) {
@@ -39,7 +40,7 @@ export async function createJob(ctx: Ctx, input: {
   const b = ctx.business;
   const [job] = await ctx.tx.insert(schema.jobs).values({
     businessId: b.id, customerId: customer.id, number: await nextNumber(ctx, "job"), name: input.name, siteAddress: input.siteAddress,
-    description: input.description, startDate: input.startDate ?? null, createdAt: ctx.at,
+    description: input.description, startDate: input.startDate ?? null, type: input.type ?? guessJobType(input.name, input.scope.filter((s) => s.kind === "included").map((s) => s.text)), createdAt: ctx.at,
   }).returning();
   const totals = totalsColumns(input.lines, 0, b.taxes);
   const [quote] = await ctx.tx.insert(schema.quotes).values({
@@ -66,7 +67,7 @@ export async function setJobStatus(ctx: Ctx, jobId: string, status: "in_progress
   await log(ctx, jobId, `job.${status}`, `Marked the job ${STATUS_WORD[status]}`);
 }
 
-export async function updateJob(ctx: Ctx, jobId: string, input: { name: string; siteAddress: string | null; startDate: string | null; endDate: string | null; progress: number }) {
+export async function updateJob(ctx: Ctx, jobId: string, input: { name: string; siteAddress: string | null; startDate: string | null; endDate: string | null; progress: number; type?: JobType }) {
   if (input.startDate && input.endDate && input.endDate < input.startDate) throw new UserError("The end date is before the start date.");
   const { job } = await getJob(ctx, jobId);
   await ctx.tx.update(schema.jobs).set(input).where(eq(schema.jobs.id, jobId));

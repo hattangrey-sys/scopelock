@@ -1,16 +1,17 @@
 import "server-only";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, count, eq, gt, isNull, ne } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { authDb, schema, withScope, type Tx } from "@/db";
-import { hashPassword, randomToken, sha256, verifyPassword } from "./crypto";
+import { hashPassword, randomToken, recoveryCode, sha256, tidyCode, verifyPassword } from "./crypto";
 import { UserError } from "./errors";
 import { rateLimit } from "./rate-limit";
+import { withDefaults } from "./settings";
 
 const COOKIE = "scopelock_session";
 const DAYS = 30;
-const { users, sessions, memberships, businesses, passwordResets } = schema;
+const { users, sessions, memberships, businesses, passwordResets, recoveryCodes } = schema;
 
 export type Business = typeof businesses.$inferSelect;
 export type Session = { user: { id: string; name: string; email: string }; business: Business; role: "owner" | "admin" | "viewer" };
@@ -54,7 +55,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
     tx.select().from(memberships).where(eq(memberships.userId, row.id)).orderBy(memberships.createdAt).limit(1));
   if (!member) return null;
   const [business] = await withScope({ businessId: member.businessId }, (tx) => tx.select().from(businesses));
-  return business ? { user: row, business, role: member.role } : null;
+  return business ? { user: row, business: withDefaults(business), role: member.role } : null;
 });
 
 export async function requireSession(opts?: { onboarding?: boolean }): Promise<Session> {
@@ -109,5 +110,62 @@ export async function resetPassword(token: string, password: string) {
     await tx.update(users).set({ passwordHash }).where(eq(users.id, row.userId));
     await tx.delete(sessions).where(eq(sessions.userId, row.userId));
     return row.userId;
+  });
+}
+
+async function checkPassword(userId: string, password: string) {
+  await rateLimit("password", userId, 10, 900);
+  const [u] = await authDb().select().from(users).where(eq(users.id, userId));
+  if (!u || !(await verifyPassword(password, u.passwordHash))) throw new UserError("That isn't your current password.");
+}
+
+const others = async (userId: string) => and(eq(sessions.userId, userId), ne(sessions.tokenHash, sha256((await cookies()).get(COOKIE)?.value ?? "")));
+
+/** Signs out every other device too, in case someone else knew the old password. */
+export async function changePassword(userId: string, current: string, next: string) {
+  await checkPassword(userId, current);
+  const passwordHash = await hashPassword(next), rest = await others(userId);
+  await authDb().transaction(async (tx) => {
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, userId));
+    await tx.delete(sessions).where(rest);
+    await tx.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.userId, userId), isNull(passwordResets.usedAt)));
+  });
+}
+
+export const signOutOthers = async (userId: string) => (await authDb().delete(sessions).where(await others(userId)).returning({ at: sessions.createdAt })).length;
+
+export async function loginSummary(userId: string) {
+  const [[s], [r]] = await Promise.all([
+    authDb().select({ n: count() }).from(sessions).where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date()))),
+    authDb().select({ n: count() }).from(recoveryCodes).where(and(eq(recoveryCodes.userId, userId), isNull(recoveryCodes.usedAt))),
+  ]);
+  return { devices: s.n, codes: r.n };
+}
+
+/** Replaces any earlier codes. They are returned once and never again: only fingerprints are kept. */
+export async function makeRecoveryCodes(userId: string, password: string) {
+  await checkPassword(userId, password);
+  const codes = Array.from({ length: 8 }, recoveryCode);
+  await authDb().transaction(async (tx) => {
+    await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId));
+    await tx.insert(recoveryCodes).values(codes.map((c) => ({ codeHash: sha256(tidyCode(c)), userId })));
+  });
+  return codes;
+}
+
+/** Gives the same answer whether the email or the code is wrong. */
+export async function recoverWithCode(email: string, code: string, password: string) {
+  const { ip } = await clientInfo();
+  await rateLimit("recover-ip", ip, 15, 3600);
+  await rateLimit("recover-email", email, 8, 3600);
+  const passwordHash = await hashPassword(password);
+  return authDb().transaction(async (tx) => {
+    const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
+    const [row] = user ? await tx.update(recoveryCodes).set({ usedAt: new Date() })
+      .where(and(eq(recoveryCodes.codeHash, sha256(tidyCode(code))), eq(recoveryCodes.userId, user.id), isNull(recoveryCodes.usedAt))).returning() : [];
+    if (!user || !row) throw new UserError("That email and recovery code don't match, or the code was already used.");
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    await tx.delete(sessions).where(eq(sessions.userId, user.id));
+    return user.id;
   });
 }

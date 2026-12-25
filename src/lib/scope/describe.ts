@@ -147,8 +147,9 @@ export function describe(description: string, pack: TradePack, today: string): D
   if (/\bwalls? only\b|\bonly (the )?walls\b|\bjust (the )?walls\b/.test(s)) ["ceiling", "trim", "doors"].forEach((x) => outSurfaces.add(x));
 
   const floor = new RegExp(`${NUM} ?-?(?:sq(?:uare)?\\.? ?-?(?:ft|foot|feet)|sf)\\b`).exec(kept);
-  const size = floor ? num(floor[1]) : null;
-  const ofWalls = floor && (/^[^.]{0,20}\bwalls?\b/.test(kept.slice(floor.index + floor[0].length)) || /\bwalls?:?( (is|are|about|approx\w*))? ?$/.test(kept.slice(0, floor.index)));
+  const size = floor ? num(floor[1]) : null, home = concepts(kept, pack).wholeHome;
+  const ofWalls = floor && !(home && /, ?$/.test(kept.slice(0, floor.index))) && (/^[^.]{0,20}\bwalls?\b/.test(kept.slice(floor.index + floor[0].length)) || /\bwalls?( (area|space|surface))?[:,]?( (is|are|about|around|roughly|approx\w*)){0,2} ?$/.test(kept.slice(0, floor.index)));
+  // "Whole house, walls, 1800 sq ft" gives the size of the house. "Living room walls, 900 sq ft" gives the walls.
   const accent = new RegExp(`\\b(?:${NUM} )?(?:accent|feature) walls?\\b`).exec(kept);
   const prime = /\bprim(e|er|ing)\b(?! (where|as|if|when))/.test(kept) && !/\bspot[ -]?prim/.test(kept);
 
@@ -197,7 +198,7 @@ export function describe(description: string, pack: TradePack, today: string): D
   // "Walls and trim. Kitchen, den." names the surfaces first. A room with no surface at all means its walls.
   if (loose.length) { bind(loose, open.length ? open : []); if (loose.some((x) => x !== "damage")) open = []; }
   if (open.length && !outSurfaces.has("walls")) bind(["walls"], open);
-  const wholeHome = concepts(kept, pack).wholeHome || (size != null && !order.length);
+  const wholeHome = home || (size != null && !order.length);
   if (!work.has("walls") && !outSurfaces.has("walls") && (/\b(only|just) (the )?walls\b|\bwalls only\b/.test(s) || (!order.length && ![...work.keys()].some((x) => x !== "damage") && (wholeHome || size != null)))) bind(["walls"], []);
 
   // Count rooms, and keep the names a home can have several of.

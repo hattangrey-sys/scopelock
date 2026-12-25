@@ -3,6 +3,8 @@ import {
   bigserial, boolean, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp,
   uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
+import type { LineBasis } from "@/lib/price-basis";
+import type { JobType } from "@/lib/scope/job-type";
 import type { AutomationSettings, RateSettings, TaxLine, TermsSettings } from "@/lib/settings";
 import type { DocumentSnapshot } from "@/lib/snapshot";
 
@@ -42,6 +44,14 @@ export const passwordResets = pgTable("password_resets", {
   expiresAt: at("expires_at").notNull(),
   usedAt: at("used_at"),
 });
+
+/** One-time codes for getting back in without email. Only fingerprints are stored. */
+export const recoveryCodes = pgTable("recovery_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  userId: uuid("user_id").notNull(),
+  usedAt: at("used_at"),
+  createdAt: created(),
+}, (t) => [index("recovery_codes_user").on(t.userId)]);
 
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").notNull(),
@@ -118,6 +128,8 @@ export const jobs = pgTable("jobs", {
   startDate: date("start_date"),
   endDate: date("end_date"),
   progress: integer("progress").notNull().default(0),
+  /** What sort of work it is, so finished jobs can be compared with new ones. See src/lib/scope/job-type.ts. */
+  type: text("type").$type<JobType>(),
   completedAt: at("completed_at"),
   createdAt: created(),
 }, (t) => [uniqueIndex("jobs_tenant").on(t.businessId, t.id), index("jobs_status").on(t.businessId, t.status)]);
@@ -212,7 +224,8 @@ export const invoiceSources = pgTable("invoice_sources", {
   uniqueIndex("invoice_sources_co").on(t.changeOrderId).where(sql`change_order_id is not null`),
 ]);
 
-export type LineKind = "labour" | "material" | "fee";
+export type LineKind = "labour" | "material" | "equipment" | "subcontractor" | "fee";
+export type CostKind = "labour" | "material" | "equipment" | "subcontractor" | "other";
 
 export const lineItems = pgTable("line_items", {
   id: id(),
@@ -232,6 +245,8 @@ export const lineItems = pgTable("line_items", {
   /** Optional extras on a quote: offered, but outside the total until the customer picks them. */
   optional: boolean("optional").notNull().default(false),
   selected: boolean("selected").notNull().default(true),
+  /** Where the cost came from. Private to the contractor, like the cost itself. */
+  basis: jsonb("basis").$type<LineBasis>(),
   position: integer("position").notNull().default(0),
 }, (t) => [index("line_items_quote").on(t.quoteId), index("line_items_co").on(t.changeOrderId), index("line_items_inv").on(t.invoiceId)]);
 
@@ -337,14 +352,43 @@ export const costs = pgTable("costs", {
   id: id(),
   businessId: tenant(),
   jobId: uuid("job_id").notNull(),
-  kind: text("kind").$type<"labour" | "material" | "other">().notNull(),
+  kind: text("kind").$type<CostKind>().notNull(),
   description: text("description").notNull(),
   hours: numeric("hours", { precision: 8, scale: 2, mode: "number" }),
   amountCents: integer("amount_cents").notNull(),
   incurredOn: date("incurred_on").notNull(),
   fileId: uuid("file_id"),
+  workerId: uuid("worker_id"),
   createdAt: created(),
 }, (t) => [index("costs_job").on(t.jobId)]);
+
+export type PriceUse = "walls" | "ceiling" | "trim" | "primer";
+
+/** What materials cost this contractor. Every price keeps its supplier and the date it was true. */
+export const priceItems = pgTable("price_items", {
+  id: id(),
+  businessId: tenant(),
+  supplier: text("supplier").notNull().default(""),
+  code: text("code"),
+  name: text("name").notNull(),
+  unit: text("unit").notNull().default("ea"),
+  costCents: integer("cost_cents").notNull(),
+  /** Square feet one unit covers, one coat. */
+  coverageSqft: numeric("coverage_sqft", { precision: 8, scale: 1, mode: "number" }),
+  /** The surface new quotes use this for. One product per surface. */
+  useFor: text("use_for").$type<PriceUse>(),
+  /** The supplier and product code (or name), so a newer list updates the same product. */
+  matchKey: text("match_key").notNull(),
+  source: text("source").$type<"typed" | "file">().notNull().default("typed"),
+  fileName: text("file_name"),
+  pricedOn: date("priced_on").notNull(),
+  previousCents: integer("previous_cents"),
+  previousOn: date("previous_on"),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("price_items_match").on(t.businessId, t.matchKey), index("price_items_name").on(t.businessId, t.name),
+  uniqueIndex("price_items_use").on(t.businessId, t.useFor).where(sql`use_for is not null`),
+]);
 
 export type FileCategory = "before" | "during" | "after" | "receipt" | "document" | "customer_upload" | "logo";
 

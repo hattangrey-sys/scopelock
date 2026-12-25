@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, ChartNoAxesColumn, CreditCard, FileText, Hammer, House, Images, LogOut, Menu, MessageSquareText, ScanSearch, Settings, Sun, Users, Moon } from "lucide-react";
+import { BookOpen, CalendarDays, ChartNoAxesColumn, CreditCard, FileText, Hammer, House, Images, LogOut, Menu, MessageSquareText, ScanSearch, Settings, Sun, Users, Moon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,7 +9,7 @@ import { cx, Sheet } from "./ui";
 
 const NAV = [
   ["/app", "Today", House], ["/app/jobs", "Jobs", Hammer], ["/app/customers", "Customers", Users], ["/app/invoices", "Invoices", FileText], ["/app/calendar", "Calendar", CalendarDays],
-  ["/app/vault", "Proof Vault", Images], ["/app/insights", "Insights", ChartNoAxesColumn], ["/app/assistant", "Assistant", MessageSquareText],
+  ["/app/vault", "Proof Vault", Images], ["/app/prices", "Price book", BookOpen], ["/app/insights", "Insights", ChartNoAxesColumn], ["/app/assistant", "Assistant", MessageSquareText],
 ] as const;
 const FOOT = [["/app/settings", "Settings", Settings], ["/app/billing", "Plan", CreditCard]] as const;
 

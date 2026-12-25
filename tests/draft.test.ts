@@ -43,6 +43,14 @@ describe("job descriptions the way painters type them", () => {
   });
 });
 
+describe("sizes said beside the walls", () => {
+  it("takes a number next to “walls” as wall area, and one about the home as floor area", () => {
+    const wall = (t: string) => draftWithRules(t, DEFAULT_RATES, painting).assumptions[0];
+    for (const t of ["Paint the living room walls, 900 sq ft, two coats.", "Paint living room walls, wall area is about 900 sq ft.", "Paint 900 sq ft of living room walls."]) expect(wall(t), t).toMatch(/900 sq ft of wall/);
+    for (const t of ["Main floor repaint, walls only, 900 sq ft", "Whole house, walls, 900 sq ft, two coats"]) expect(wall(t), t).toMatch(/2,250 sq ft of wall/);
+  });
+});
+
 describe("start dates", () => {
   it.each([
     ["start next tuesday", "2026-12-29"], ["start friday", "2026-12-25"], ["starting monday", "2026-12-28"], ["start tomorrow", "2026-12-25"], ["start jan 4", "2027-01-04"], ["start on the 15th of may", "2027-05-15"],

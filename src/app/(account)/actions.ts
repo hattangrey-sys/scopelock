@@ -5,7 +5,7 @@ import { z } from "zod";
 import { withScope, schema } from "@/db";
 import { eq } from "drizzle-orm";
 import { action } from "@/lib/action";
-import { authenticate, clientInfo, createPasswordReset, endSession, getSession, requireSession, resetPassword, startSession } from "@/lib/auth";
+import { authenticate, clientInfo, createPasswordReset, endSession, getSession, recoverWithCode, requireSession, resetPassword, startSession } from "@/lib/auth";
 import { emailConfigured, sendEmail } from "@/lib/email";
 import { UserError } from "@/lib/errors";
 import { email, maybe, maybeEmail, password, taxes, text } from "@/lib/forms";
@@ -41,6 +41,10 @@ export const forgot = action(z.object({ email }), async (d) => {
 export const reset = action(z.object({ token: z.string().min(20).max(200), password }), async (d) => {
   await rateLimit("reset-use", (await clientInfo()).ip, 20, 3600);
   await startSession(await resetPassword(d.token, d.password));
+});
+
+export const recover = action(z.object({ email, code: z.string().trim().min(8, "Enter the whole code.").max(40), password }), async (d) => {
+  await startSession(await recoverWithCode(d.email, d.code, d.password));
 });
 
 export async function setTheme(theme: string) {

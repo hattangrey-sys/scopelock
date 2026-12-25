@@ -2,6 +2,7 @@ import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { authDb, schema, withScope } from "@/db";
 import { parseShareToken, shareToken } from "@/lib/crypto";
 import { UserError } from "@/lib/errors";
+import { withDefaults } from "@/lib/settings";
 import { getJob, log, type Business, type Ctx } from "./core";
 
 const DAYS = 90;
@@ -49,6 +50,6 @@ export function asCustomer<T>(scope: PortalScope, fn: (ctx: Ctx) => Promise<T>):
   return withScope({ businessId: scope.businessId, jobId: scope.jobId }, async (tx) => {
     const [business] = (await tx.select().from(schema.businesses)) as Business[];
     if (!business) throw new UserError("This link no longer works.");
-    return fn({ tx, business, actor: "Customer" });
+    return fn({ tx, business: withDefaults(business), actor: "Customer" });
   });
 }

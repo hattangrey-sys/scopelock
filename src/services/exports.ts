@@ -79,7 +79,7 @@ export async function accountExport(ctx: Ctx) {
   const s = schema, out: Zippable = {}, all: Record<string, unknown[]> = {};
   const tables = {
     customers: s.customers, jobs: s.jobs, scope_items: s.scopeItems, quotes: s.quotes, change_orders: s.changeOrders, invoices: s.invoices, line_items: s.lineItems, requests: s.requests,
-    request_items: s.requestItems, payments: s.payments, costs: s.costs, notes: s.notes, workers: s.workers, appointments: s.appointments, activity: s.activity, approvals: s.approvals, document_versions: s.documentVersions, files: s.files,
+    request_items: s.requestItems, payments: s.payments, costs: s.costs, notes: s.notes, workers: s.workers, price_items: s.priceItems, appointments: s.appointments, activity: s.activity, approvals: s.approvals, document_versions: s.documentVersions, files: s.files,
   };
   for (const [name, t] of Object.entries(tables)) {
     const rows = (await ctx.tx.select().from(t)) as Record<string, unknown>[];

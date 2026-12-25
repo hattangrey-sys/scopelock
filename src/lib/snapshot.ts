@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ScopeKind } from "@/db/schema";
+import type { LineKind, ScopeKind } from "@/db/schema";
 
 /**
  * The exact content a customer sees. Costs, margins and internal notes are left out by construction:
@@ -22,7 +22,7 @@ export type DocumentSnapshot = {
   reason?: string | null;
   scope: { kind: ScopeKind; text: string; from?: string }[];
   lines: {
-    id: string; kind: "labour" | "material" | "fee"; description: string; quantity: number; unit: string;
+    id: string; kind: LineKind; description: string; quantity: number; unit: string;
     unitPriceCents: number; amountCents: number; optional: boolean; selected: boolean; group?: string;
   }[];
   discountCents: number;

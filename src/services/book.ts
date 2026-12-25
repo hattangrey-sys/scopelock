@@ -1,7 +1,7 @@
 import { eq, gt, sql } from "drizzle-orm";
 import { schema } from "@/db";
-import { daysBetween, docNumber, money, plural, today } from "@/lib/format";
-import { invoiceState, jobProfit, type InvoiceState, type JobProfit } from "@/lib/money";
+import { day, daysBetween, docNumber, money, plural, today } from "@/lib/format";
+import { COST_KINDS, invoiceState, jobProfit, type ByKind, type InvoiceState, type JobProfit } from "@/lib/money";
 import type { Ctx, Customer, Job } from "./core";
 import { itemValue } from "./requests";
 
@@ -16,6 +16,8 @@ export type JobFigures = {
   contractCents: number; receivedCents: number; owingCents: number; depositPaidCents: number;
   /** Extra work by outcome, before tax. */
   protectedCents: number; atRiskCents: number; givenAwayCents: number;
+  /** Costs by kind, planned and recorded. Hours are null when any labour was priced or recorded without them. */
+  estimated: ByKind; actual: ByKind; hours: { planned: number | null; actual: number | null };
   photos: { before: number; during: number; after: number }; toInvoice: boolean;
 };
 
@@ -38,9 +40,10 @@ export async function loadBook(ctx: Ctx, onlyJob?: string): Promise<JobFigures[]
   const payments = await tx.select().from(s.payments).where(of(s.payments));
   const estimates = await tx.select({
     quoteId: s.lineItems.quoteId, changeOrderId: s.lineItems.changeOrderId, kind: s.lineItems.kind, cost: sql<number>`sum(${s.lineItems.costCents})::int`,
+    hours: sql<number>`coalesce(sum(${s.lineItems.quantity}) filter (where ${s.lineItems.unit} = 'hr'), 0)::float`, timed: sql<boolean>`bool_and(${s.lineItems.unit} = 'hr' or ${s.lineItems.costCents} = 0)`,
   }).from(s.lineItems).where(sql`(not ${s.lineItems.optional} or ${s.lineItems.selected}) ${onlyJob ? sql`and ${s.lineItems.jobId} = ${onlyJob}` : sql``}`)
     .groupBy(s.lineItems.quoteId, s.lineItems.changeOrderId, s.lineItems.kind);
-  const actuals = await tx.select({ jobId: s.costs.jobId, kind: s.costs.kind, cost: sql<number>`sum(${s.costs.amountCents})::int` })
+  const actuals = await tx.select({ jobId: s.costs.jobId, kind: s.costs.kind, cost: sql<number>`sum(${s.costs.amountCents})::int`, hours: sql<number>`coalesce(sum(${s.costs.hours}), 0)::float`, timed: sql<boolean>`bool_and(${s.costs.hours} is not null)` })
     .from(s.costs).where(of(s.costs)).groupBy(s.costs.jobId, s.costs.kind);
   const photos = await tx.select({ jobId: s.files.jobId, category: s.files.category, n: sql<number>`count(*)::int` }).from(s.files)
     .where(sql`${s.files.removedAt} is null ${onlyJob ? sql`and ${s.files.jobId} = ${onlyJob}` : sql``}`).groupBy(s.files.jobId, s.files.category);
@@ -58,10 +61,11 @@ export async function loadBook(ctx: Ctx, onlyJob?: string): Promise<JobFigures[]
     const approvedCos = changeOrders.filter((c) => c.status === "approved");
     const pays = payBy(job.id);
     const counted = new Set([...(["approved", "sent", "draft"].includes(quote.status) ? [quote.id] : []), ...approvedCos.map((c) => c.id)]);
-    const est = { labour: 0, material: 0, other: 0 };
-    for (const e of estimates) if (counted.has((e.quoteId ?? e.changeOrderId)!)) est[e.kind === "fee" ? "other" : e.kind] += e.cost;
-    const act = { labour: 0, material: 0, other: 0 };
+    const zero = () => Object.fromEntries(COST_KINDS.map((k) => [k, 0])) as Record<(typeof COST_KINDS)[number], number>;
+    const est = zero(), act = zero(), plans = estimates.filter((e) => counted.has((e.quoteId ?? e.changeOrderId)!));
+    for (const e of plans) est[e.kind === "fee" ? "other" : e.kind] += e.cost;
     for (const a of actBy(job.id)) act[a.kind] += a.cost;
+    const time = (rows: { kind: string; hours: number; timed: boolean }[]) => { const x = rows.filter((r) => r.kind === "labour"); return x.length && x.every((r) => r.timed) ? x.reduce((t, r) => t + r.hours, 0) || null : null; };
     const inv = invBy(job.id).map((i) => ({ ...i, ...invoiceState(i, pays.filter((p) => p.invoiceId === i.id), now) }));
     const quoteOk = quote.status === "approved";
     const contractCents = (quoteOk ? quote.totalCents : 0) + approvedCos.reduce((t, c) => t + c.totalCents, 0);
@@ -82,11 +86,14 @@ export async function loadBook(ctx: Ctx, onlyJob?: string): Promise<JobFigures[]
           list.filter((i) => (i.decision === "pending" || i.decision === "clarify") && i.classification !== "included").reduce((t, i) => t + (itemValue(i, b.rates) ?? 0), 0)
         : 0,
       givenAwayCents: list.filter((i) => i.decision === "goodwill").reduce((t, i) => t + i.goodwillCents, 0),
+      estimated: est, actual: act, hours: { planned: time(plans), actual: time(actBy(job.id)) },
       photos: { before: photo("before"), during: photo("during"), after: photo("after") },
       toInvoice: (quoteOk && !billed.has(quote.id)) || approvedCos.some((c) => !billed.has(c.id)),
     };
   });
 }
+
+const dayCount = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export type Alert = {
   key: string; level: "money" | "decision" | "tidy"; title: string; detail: string; href: string; action: string; valueCents: number;
@@ -99,6 +106,7 @@ export async function alertsFor(ctx: Ctx, book: JobFigures[]): Promise<Alert[]> 
   const b = ctx.business, a = b.automation, out: Alert[] = [];
   const m = (c: number) => money(c, b);
   const now = today(b.timezone);
+  const checked = new Set((await ctx.tx.select({ job: schema.requests.jobId, text: schema.requests.rawText }).from(schema.requests).where(eq(schema.requests.channel, "portal"))).map((r) => `${r.job}:${r.text}`));
   const comments = await ctx.tx.select().from(schema.approvals).where(eq(schema.approvals.action, "commented")).orderBy(sql`${schema.approvals.createdAt} desc`).limit(50);
   for (const f of book) {
     if (f.job.status === "cancelled") continue;
@@ -112,7 +120,10 @@ export async function alertsFor(ctx: Ctx, book: JobFigures[]): Promise<Alert[]> 
       out.push({ key: `requests:${job.id}:${open.at(-1)!.id}`, level: "decision", title: `${plural(open.length, "request")} may be extra work`, href: `${href}?tab=requests`, action: "Review", valueCents: value,
         detail: `${job.name}: ${open.slice(0, 2).map((i) => `“${i.text}”`).join(", ")}${open.length > 2 ? " and more" : ""}` });
     }
-    if (a.quoteFollowUpDays && quote.status === "sent" && quote.sentAt && daysBetween(quote.sentAt) >= a.quoteFollowUpDays)
+    const expired = quote.status === "sent" && !!quote.validUntil && quote.validUntil < now;
+    if (a.quoteFollowUpDays && expired)
+      out.push({ key: `expired:${quote.id}:${quote.version}`, level: "decision", title: `${docNumber("quote", quote.number)} has expired`, detail: `${customer.name} can't approve it any more. Send a new version if you'd still like the job.`, href: `${href}/quote`, action: "Renew it", valueCents: quote.totalCents });
+    else if (a.quoteFollowUpDays && quote.status === "sent" && quote.sentAt && daysBetween(quote.sentAt) >= a.quoteFollowUpDays)
       out.push({ key: `quote:${quote.id}:${quote.version}`, level: "decision", title: `No answer on ${docNumber("quote", quote.number)}`, detail: `${customer.name} has had it for ${plural(daysBetween(quote.sentAt), "day")}. ${m(quote.totalCents)}.`,
         href: `${href}/quote`, action: "Follow up", valueCents: quote.totalCents, reminder: remind(`Your quote for ${job.name}`, `just checking in on the quote for ${job.name}. Happy to answer any questions. You can read and approve it here:\n{link}`) });
     for (const c of f.changeOrders) {
@@ -133,10 +144,26 @@ export async function alertsFor(ctx: Ctx, book: JobFigures[]): Promise<Alert[]> 
     if (a.costWarnPct && ["approved", "in_progress"].includes(job.status) && p.estimatedCostCents > 0 && p.actualCostCents >= (p.estimatedCostCents * a.costWarnPct) / 100)
       out.push({ key: `cost:${job.id}:${Math.floor((p.actualCostCents / p.estimatedCostCents) * 10)}`, level: "money", title: p.actualCostCents > p.estimatedCostCents ? "Costs are over the estimate" : "Costs are close to the estimate",
         detail: `${job.name}: ${m(p.actualCostCents)} spent of ${m(p.estimatedCostCents)} planned.`, href: `${href}?tab=money`, action: "Check costs", valueCents: Math.max(0, p.actualCostCents - p.estimatedCostCents) });
+    const until = job.startDate ? dayCount(now, job.startDate) : null;
+    if (a.startReminderDays && job.status === "approved" && until !== null && until <= a.startReminderDays) {
+      const when = until === 0 ? "today" : until === 1 ? "tomorrow" : `on ${day(job.startDate!, b, { weekday: "long", month: "long", day: "numeric" })}`;
+      out.push(until < 0
+        ? { key: `late:${job.id}:${job.startDate}`, level: "decision", title: "Was due to start", detail: `${job.name} was planned for ${day(job.startDate!, b)}. Start it, or set a new date.`, href, action: "Open", valueCents: 0 }
+        : { key: `start:${job.id}:${job.startDate}`, level: "decision", title: `${job.name} starts ${when}`, detail: `For ${customer.name}. Let them know what to have ready.`, href, action: "Remind", valueCents: 0,
+          reminder: remind(`We start ${when}`, `just confirming we start on ${job.name} ${when}. The agreed work and anything to have ready is on your page:\n{link}`) });
+    }
+    if (a.looseEnds) {
+      if (job.status === "approved" && !job.startDate) out.push({ key: `nodate:${job.id}`, level: "tidy", title: "Approved, with no start date", detail: `${job.name} for ${customer.name}.`, href, action: "Set a date", valueCents: 0 });
+      if (job.status === "in_progress" && job.endDate && job.endDate < now) out.push({ key: `end:${job.id}:${job.endDate}`, level: "tidy", title: "Past its end date", detail: `${job.name} was planned to finish ${day(job.endDate, b)}. Mark it complete, or move the date.`, href, action: "Open", valueCents: 0 });
+      if (job.status === "completed" && !f.profit.actualCostCents) out.push({ key: `nocosts:${job.id}`, level: "tidy", title: "No costs recorded", detail: `${job.name} is finished, but its real profit is unknown until you enter hours and materials.`, href: `${href}?tab=money`, action: "Add costs", valueCents: 0 });
+      for (const i of f.invoices) if (i.status === "draft") out.push({ key: `invdraft:${i.id}`, level: "money", title: `${docNumber("invoice", i.number)} hasn't been sent`, detail: `${m(i.totalCents)} for ${job.name}.`, href: `/app/invoices/${i.id}`, action: "Check and send", valueCents: i.totalCents });
+    }
     if (a.missingPhotos && job.status === "in_progress" && !f.photos.before) out.push({ key: `before:${job.id}`, level: "tidy", title: "No “before” photos", detail: `${job.name} has started without a record of how it looked.`, href: `${href}?tab=proof`, action: "Add photos", valueCents: 0 });
     if (a.missingPhotos && job.status === "completed" && !f.photos.after) out.push({ key: `after:${job.id}`, level: "tidy", title: "No photos of the finished work", detail: `${job.name} is complete.`, href: `${href}?tab=proof`, action: "Add photos", valueCents: 0 });
     const c = comments.find((x) => x.jobId === job.id);
-    if (c && daysBetween(c.createdAt) < 14) out.push({ key: `comment:${c.id}`, level: "decision", title: `${c.signerName ?? customer.name} left a comment`, detail: `“${(c.comment ?? "").slice(0, 120)}”`, href: `${href}?tab=timeline`, action: "Read", valueCents: 0 });
+    if (c && daysBetween(c.createdAt) < 14 && !checked.has(`${job.id}:${c.comment}`)) out.push(quote.status === "approved"
+      ? { key: `comment:${c.id}`, level: "decision", title: `${c.signerName ?? customer.name} wrote to you`, detail: `“${(c.comment ?? "").slice(0, 120)}” Check whether it asks for anything extra.`, href: `/app/check?job=${job.id}&comment=${c.id}`, action: "Check it", valueCents: 0 }
+      : { key: `comment:${c.id}`, level: "decision", title: `${c.signerName ?? customer.name} left a comment`, detail: `“${(c.comment ?? "").slice(0, 120)}”`, href: `${href}?tab=timeline`, action: "Read", valueCents: 0 });
   }
   const snoozed = new Set((await ctx.tx.select().from(schema.alertSnoozes).where(gt(schema.alertSnoozes.until, new Date()))).map((x) => x.alertKey));
   const rank = { money: 0, decision: 1, tidy: 2 };

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { askClaude, claudeConfigured, describeAiError, type Attachment, type Usage } from "@/lib/ai/claude";
-import { roundCents, type PricedLine } from "@/lib/money";
+import type { PriceUse } from "@/db/schema";
+import { roundCents, withMarkup, type PricedLine } from "@/lib/money";
+import type { LineBasis } from "@/lib/price-basis";
+import { coverageOf } from "@/lib/price-list";
 import type { RateSettings } from "@/lib/settings";
 import { packFor } from "./packs";
 import type { TradePack } from "./painting";
@@ -16,7 +19,12 @@ export type WorkItem = {
   hours: number | null;
   materialsCents: number | null;
   optional: boolean;
+  prime?: boolean;
 };
+
+/** The product from the contractor's price book that covers each kind of surface, if they've chosen one. */
+export type Product = { id: string; name: string; supplier: string; unit: string; costCents: number; coverageSqft: number | null; pricedOn: string };
+export type Products = Partial<Record<PriceUse, Product>>;
 
 export type Draft = {
   jobName: string;
@@ -35,14 +43,14 @@ export type Draft = {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** All pricing happens here, in code, from the contractor's own rates. No model ever produces a price. */
-export function priceItems(items: WorkItem[], r: RateSettings, chargePaint = true): PricedLine[] {
+export function priceItems(items: WorkItem[], r: RateSettings, chargePaint = true, products: Products = {}): PricedLine[] {
   const lines: PricedLine[] = [];
-  let paintSqft = 0;
+  const need = new Map<PriceUse, number>();
   let direct = 0;
-  const labour = (description: string, hours: number, optional: boolean) =>
+  const labour = (description: string, hours: number, optional: boolean, basis: LineBasis) =>
     lines.push({
       kind: "labour", description, quantity: Math.max(0.25, Math.round(hours * 4) / 4), unit: "hr", unitPriceCents: r.labourRateCents,
-      costCents: roundCents(Math.max(0.25, Math.round(hours * 4) / 4) * r.labourCostCents), optional, selected: !optional,
+      costCents: roundCents(Math.max(0.25, Math.round(hours * 4) / 4) * r.labourCostCents), optional, selected: !optional, basis,
     });
   for (const i of items) {
     const prep = 1 + r.prepPct / 100;
@@ -51,29 +59,47 @@ export function priceItems(items: WorkItem[], r: RateSettings, chargePaint = tru
       walls: (i.quantity * coats * prep) / r.wallSqftPerHour, ceiling: (i.quantity * coats * prep) / r.ceilingSqftPerHour,
       trim: (i.quantity * coats * prep) / r.trimFtPerHour, doors: i.quantity * r.hoursPerDoor, repair: i.quantity * 0.25, other: 1,
     }[i.surface];
-    labour(i.description, hours, i.optional);
+    // Hours that didn't come from a measurement and your own speed are only a starting point, whoever suggested them.
+    labour(i.description, hours, i.optional, { from: i.hours == null && i.surface !== "other" ? "rates" : "guess" });
+    const use: PriceUse = i.prime ? "primer" : i.surface === "walls" || i.surface === "ceiling" ? i.surface : "trim";
     const sqft = i.surface === "walls" || i.surface === "ceiling" ? i.quantity * coats : i.surface === "trim" ? i.quantity * coats * 0.5 : i.surface === "doors" ? i.quantity * 40 * coats : 0;
     if (i.optional) {
-      const cost = i.materialsCents ?? (chargePaint ? roundCents(Math.ceil(sqft / r.sqftPerGallon) * r.paintPerGallonCents) : 0);
-      if (cost > 0) lines.push(material(`Materials: ${i.description.charAt(0).toLowerCase()}${i.description.slice(1)}`, cost, r, true));
+      const paint = i.materialsCents == null && chargePaint && sqft > 0 ? paintFor(use, sqft, r, products) : null;
+      const cost = i.materialsCents ?? paint?.costCents ?? 0;
+      if (cost > 0) lines.push(material(`Materials: ${i.description.charAt(0).toLowerCase()}${i.description.slice(1)}`, cost, r, paint?.basis ?? { from: "guess" }, true));
     } else if (i.materialsCents != null) direct += i.materialsCents;
-    else paintSqft += sqft;
+    else if (sqft > 0) need.set(use, (need.get(use) ?? 0) + sqft);
   }
-  if (paintSqft > 0) {
-    const gallons = Math.ceil(paintSqft / r.sqftPerGallon);
-    if (chargePaint) lines.push({
-      kind: "material", description: "Paint", quantity: gallons, unit: "gal", unitPriceCents: roundCents(r.paintPerGallonCents * (1 + r.materialMarkupPct / 100)),
-      costCents: gallons * r.paintPerGallonCents,
-    });
-    lines.push(material("Primer, filler, tape and coverings", roundCents(gallons * r.paintPerGallonCents * 0.15), r));
+  if (need.size) {
+    // Surfaces with a chosen product get their own line. The rest share one line at the contractor's usual paint price.
+    let supplies = 0, plain = 0;
+    for (const [use, sqft] of need) {
+      if (!products[use]) { plain += sqft; continue; }
+      const l = paintFor(use, sqft, r, products);
+      if (chargePaint) lines.push(l);
+      supplies += l.costCents;
+    }
+    if (plain > 0) { const l = paintFor(null, plain, r, products); if (chargePaint) lines.push(l); supplies += l.costCents; }
+    lines.push(material("Primer, filler, tape and coverings", roundCents(supplies * 0.15), r, { from: "rates" }));
   }
-  if (direct > 0) lines.push(material(items.every((i) => i.materialsCents == null || i.surface === "repair") ? "Repair materials" : "Materials for prep and specialty work", direct, r));
+  if (direct > 0) lines.push(material(items.every((i) => i.materialsCents == null || i.surface === "repair") ? "Repair materials" : "Materials for prep and specialty work", direct, r, { from: "guess" }));
   return [...lines.filter((l) => !l.optional), ...lines.filter((l) => l.optional)];
 }
 
-const material = (description: string, costCents: number, r: RateSettings, optional = false): PricedLine => ({
-  kind: "material", description, quantity: 1, unit: "ea", unitPriceCents: roundCents(costCents * (1 + r.materialMarkupPct / 100)), costCents, optional, selected: !optional,
+const material = (description: string, costCents: number, r: RateSettings, basis: LineBasis, optional = false): PricedLine => ({
+  kind: "material", description, quantity: 1, unit: "ea", unitPriceCents: withMarkup(costCents, r.materialMarkupPct), costCents, optional, selected: !optional, basis,
 });
+
+/** Whole containers to buy, from the chosen product when there is one and the usual paint price when there isn't. */
+function paintFor(use: PriceUse | null, sqft: number, r: RateSettings, products: Products): PricedLine {
+  const p = use ? products[use] : undefined, covers = p && coverageOf(p, r.sqftPerGallon);
+  if (!p || !covers) {
+    const gallons = Math.ceil(sqft / r.sqftPerGallon);
+    return { kind: "material", description: "Paint", quantity: gallons, unit: "gal", unitPriceCents: withMarkup(r.paintPerGallonCents, r.materialMarkupPct), costCents: gallons * r.paintPerGallonCents, basis: { from: "rates" } };
+  }
+  const n = Math.ceil(sqft / covers);
+  return { kind: "material", description: p.name, quantity: n, unit: p.unit, unitPriceCents: withMarkup(p.costCents, r.materialMarkupPct), costCents: n * p.costCents, basis: { from: "book", item: p.id, supplier: p.supplier, on: p.pricedOn } };
+}
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const listing = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -97,7 +123,7 @@ const TRIM = ["trim", "baseboards", "casings", "crown"];
  * Reads an ordinary description of a painting job. Two kinds of uncertainty come out, and they go to different people:
  * `assumptions` are printed on the quote, so they are worded for the customer; `questions` are only ever shown to the contractor.
  */
-export function draftWithRules(description: string, r: RateSettings, pack: TradePack, metric = false, today = new Date().toISOString().slice(0, 10)): Draft {
+export function draftWithRules(description: string, r: RateSettings, pack: TradePack, metric = false, today = new Date().toISOString().slice(0, 10), products: Products = {}): Draft {
   const d = describe(description, pack, today);
   const { rooms, coats } = d;
   const has = (x: string) => d.work.has(x);
@@ -130,7 +156,7 @@ export function draftWithRules(description: string, r: RateSettings, pack: Trade
   if (has("walls")) {
     const where = at("walls"), wall = d.wallArea ?? (d.floorArea ? Math.round(d.floorArea * 2.5) : size("walls"));
     included.push(`Prepare walls${where}: protect floors, fill nail holes, sand and spot-prime`);
-    if (d.prime) { included.push(`Prime walls${where}, one coat`); add("walls", `Prime walls${where}`, wall || 400, { coats: 1 }); }
+    if (d.prime) { included.push(`Prime walls${where}, one coat`); add("walls", `Prime walls${where}`, wall || 400, { coats: 1, prime: true }); }
     included.push(`Paint walls${where}, ${coatText}`);
     add("walls", `Prepare and paint walls${where}`, wall || 400);
     if (wall) assumptions.push(`Based on about ${sq(wall)} of wall`);
@@ -150,7 +176,7 @@ export function draftWithRules(description: string, r: RateSettings, pack: Trade
   }
   if (TRIM.some(has)) {
     const which = has("trim") ? "trim and baseboards" : listing([has("baseboards") && "baseboards", has("casings") && "door and window casings", has("crown") && "crown moulding"].filter(Boolean) as string[]);
-    const q = size("trim") || (d.floorArea ? d.floorArea * 0.3 : 60), where = at(...TRIM.filter(has));
+    const q = (d.wallArea ? Math.round(d.wallArea / 8) : size("trim")) || (d.floorArea ? d.floorArea * 0.3 : 60), where = at(...TRIM.filter(has));
     included.push(`Paint ${which}${where}`); add("trim", `Paint ${which}${where}`, q);
     assumptions.push(`Based on about ${metric ? `${Math.round(q * 0.3048)} m` : `${Math.round(q)} ft`} of trim`);
   }
@@ -171,11 +197,11 @@ export function draftWithRules(description: string, r: RateSettings, pack: Trade
   if (guessed.length) questions.push(`Hours are placeholders for: ${guessed.join("; ")}. Set them from your own measurements.`);
 
   // Prices or hours stated in the description beat anything estimated.
-  let lines = priceItems(items, r, !d.customerPaints);
+  let lines = priceItems(items, r, !d.customerPaints, products);
   const cost = (k: string) => lines.filter((l) => l.kind === k).reduce((t, l) => t + (l.costCents ?? 0), 0), charged = (k: string) => lines.filter((l) => l.kind === k).reduce((t, l) => t + roundCents(l.quantity * l.unitPriceCents), 0);
-  const flat = (kind: PricedLine["kind"], description: string, cents: number, costCents: number): PricedLine => ({ kind, description, quantity: 1, unit: "job", unitPriceCents: cents, costCents });
+  const flat = (kind: PricedLine["kind"], description: string, cents: number, costCents: number): PricedLine => ({ kind, description, quantity: 1, unit: "job", unitPriceCents: cents, costCents, basis: { from: "typed" } });
   const main = items.length === 1 ? items[0].description : items.length ? "Labour for the work described" : "Labour";
-  if (d.hours && d.labourCents == null) lines = [{ kind: "labour", description: main, quantity: d.hours, unit: "hr", unitPriceCents: r.labourRateCents, costCents: roundCents(d.hours * r.labourCostCents) }, ...lines.filter((l) => l.kind !== "labour")];
+  if (d.hours && d.labourCents == null) lines = [{ kind: "labour", description: main, quantity: d.hours, unit: "hr", unitPriceCents: r.labourRateCents, costCents: roundCents(d.hours * r.labourCostCents), basis: { from: "typed" } }, ...lines.filter((l) => l.kind !== "labour")];
   if (d.labourCents != null) lines = [flat("labour", items[0]?.description ?? "Labour", d.labourCents, roundCents((d.labourCents / r.labourRateCents) * r.labourCostCents)), ...lines.filter((l) => l.kind !== "labour")];
   if (d.materialsCents != null) lines = [...lines.filter((l) => l.kind !== "material"), flat("material", "Materials", d.materialsCents, roundCents(d.materialsCents / (1 + r.materialMarkupPct / 100)))];
   if (d.totalCents != null) {
@@ -240,7 +266,7 @@ const SYSTEM = `You turn a contractor's rough description, photos or documents i
 
 export type DraftResult = Draft & { run: { engine: string; ok: boolean; error: string | null; ms: number; usage: Usage | null } };
 
-export async function draftScope(input: { description: string; trade: string; rates: RateSettings; metric?: boolean; today?: string; attachments?: Attachment[] }): Promise<DraftResult> {
+export async function draftScope(input: { description: string; trade: string; rates: RateSettings; metric?: boolean; today?: string; attachments?: Attachment[]; products?: Products }): Promise<DraftResult> {
   const started = Date.now();
   let error: string | null = null;
   if (claudeConfigured()) {
@@ -255,13 +281,13 @@ export async function draftScope(input: { description: string; trade: string; ra
       }));
       return {
         jobName: v.job_name, included: v.included, excluded: v.excluded, conditions: v.conditions, assumptions: v.assumptions, questions: v.questions.slice(0, 3), startDate: v.start_date && /^\d{4}-\d{2}-\d{2}$/.test(v.start_date) && !Number.isNaN(Date.parse(v.start_date)) ? v.start_date : null,
-        lines: priceItems(items, input.rates, !v.customer_supplies_paint), engine: "claude", note: null, run: { engine: "claude", ok: true, error: null, ms: Date.now() - started, usage },
+        lines: priceItems(items, input.rates, !v.customer_supplies_paint, input.products), engine: "claude", note: null, run: { engine: "claude", ok: true, error: null, ms: Date.now() - started, usage },
       };
     } catch (e) {
       error = describeAiError(e);
     }
   }
-  const d = draftWithRules(input.description, input.rates, packFor(input.trade), input.metric, input.today);
+  const d = draftWithRules(input.description, input.rates, packFor(input.trade), input.metric, input.today, input.products);
   const notes = [
     error && "Claude wasn't available, so this came from the built-in estimator.",
     input.attachments?.length && "Reading photos and documents needs Claude, so only your description was used. The files are saved to the job.",

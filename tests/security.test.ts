@@ -101,7 +101,7 @@ describe("customer links", () => {
     });
     await request(a, job.id, "Can you also paint the hallway?");
     await asCustomer(scope, async (c) => {
-      for (const t of ["costs", "requests", "request_items", "appointments", "workers", "ai_runs"]) expect((await c.tx.execute(sql`select 1 from ${sql.identifier(t)}`)).rows, t).toEqual([]);
+      for (const t of ["costs", "requests", "request_items", "appointments", "workers", "ai_runs", "price_items"]) expect((await c.tx.execute(sql`select 1 from ${sql.identifier(t)}`)).rows, t).toEqual([]);
       expect((await c.tx.select().from(schema.notes)).map((n) => n.body)).toEqual(["We start Monday"]);
       expect((await c.tx.select().from(schema.files)).map((f) => f.id)).toEqual([shown.id]);
       expect((await c.tx.execute<{ file_id: string }>(sql`select file_id from file_blobs`)).rows.map((r) => r.file_id)).toEqual([shown.id]);

@@ -9,17 +9,19 @@ import { money } from "@/lib/format";
 
 export const METHODS: [string, string][] = [["e-transfer", "E-transfer"], ["cheque", "Cheque"], ["cash", "Cash"], ["card", "Card"], ["bank transfer", "Bank transfer"], ["other", "Other"]];
 
-export function AddCost({ jobId, today, rate, fmt }: { jobId: string; today: string; rate: number; fmt: Fmt }) {
-  const blank = { kind: "labour", description: "", hours: "", amount: 0, on: today, file: null as Uploaded | null };
+export function AddCost({ jobId, today, rate: usual, workers, fmt }: { jobId: string; today: string; rate: number; workers: { id: string; name: string; costRateCents: number }[]; fmt: Fmt }) {
+  const blank = { kind: "labour", who: "", description: "", hours: "", amount: 0, on: today, file: null as Uploaded | null };
   const [open, setOpen] = useState(false), [c, setC] = useState(blank), { run, busy } = useAct(), hours = Number(c.hours) || 0;
+  const who = workers.find((w) => w.id === c.who), rate = who?.costRateCents || usual;
   return (
     <>
       <button className="btn btn-line btn-sm" onClick={() => { setC(blank); setOpen(true); }}><Plus size={16} aria-hidden />Add a cost</button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Add a cost">
-        <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if ((await run(() => addCost({ jobId, kind: c.kind as "labour", description: c.description, hours: c.kind === "labour" && hours ? hours : null, amountCents: c.amount || null, incurredOn: c.on, fileId: c.file?.id ?? null }), { done: "Cost recorded" })) !== undefined) setOpen(false); }}>
-          <div className="grid grid-cols-2 gap-4"><Choice label="Kind" value={c.kind} onChange={(kind) => setC({ ...c, kind })} options={[["labour", "Labour"], ["material", "Materials"], ["other", "Other"]]} /><TextField label="Date" type="date" max={today} value={c.on} onChange={(on) => setC({ ...c, on })} /></div>
-          <TextField label="What for" value={c.description} onChange={(description) => setC({ ...c, description })} placeholder={c.kind === "labour" ? "Prep and first coat" : "Paint and tape"} />
-          {c.kind === "labour" ? <TextField label="Hours" inputMode="decimal" value={c.hours} onChange={(h) => setC({ ...c, hours: h })} hint={hours && !c.amount ? `${money(Math.round(hours * rate), fmt)} at your cost of ${money(rate, fmt)} an hour` : undefined} /> : null}
+        <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if ((await run(() => addCost({ jobId, kind: c.kind as "labour", workerId: c.kind === "labour" ? who?.id ?? null : null, description: c.description, hours: c.kind === "labour" && hours ? hours : null, amountCents: c.amount || null, incurredOn: c.on, fileId: c.file?.id ?? null }), { done: "Cost recorded" })) !== undefined) setOpen(false); }}>
+          <div className="grid grid-cols-2 gap-4"><Choice label="Kind" value={c.kind} onChange={(kind) => setC({ ...c, kind })} options={[["labour", "Labour"], ["material", "Materials"], ["equipment", "Equipment"], ["subcontractor", "Subcontractor"], ["other", "Other"]]} /><TextField label="Date" type="date" max={today} value={c.on} onChange={(on) => setC({ ...c, on })} /></div>
+          <TextField label="What for" value={c.description} onChange={(description) => setC({ ...c, description })} placeholder={c.kind === "labour" ? "Prep and first coat" : c.kind === "equipment" ? "Lift rental, two days" : c.kind === "subcontractor" ? "Drywall repair" : "Paint and tape"} />
+          {c.kind === "labour" && workers.length ? <Choice label="Who worked" value={c.who} onChange={(w) => setC({ ...c, who: w })} options={[["", "Me, or not listed"], ...workers.map((w) => [w.id, w.name] as [string, string])]} /> : null}
+          {c.kind === "labour" ? <TextField label="Hours" inputMode="decimal" value={c.hours} onChange={(h) => setC({ ...c, hours: h })} hint={hours && !c.amount ? `${money(Math.round(hours * rate), fmt)} at ${who?.costRateCents ? `${who.name}'s cost` : "your cost"} of ${money(rate, fmt)} an hour` : undefined} /> : null}
           <MoneyField label={c.kind === "labour" ? "Amount, if it's not hours times your cost" : "Amount"} cents={c.amount} onChange={(amount) => setC({ ...c, amount })} />
           <div className="flex flex-wrap items-center gap-3"><UploadButton fields={{ jobId, category: "receipt" }} multiple={false} className="btn btn-line btn-sm" onDone={([file]) => setC({ ...c, file })}>Add the receipt</UploadButton>{c.file ? <span className="text-sm text-soft">{c.file.name}</span> : null}</div>
           <button className="btn btn-lime" disabled={busy}>Save the cost</button>

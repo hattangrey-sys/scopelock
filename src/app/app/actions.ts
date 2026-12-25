@@ -4,14 +4,17 @@ import { z } from "zod";
 import { schema } from "@/db";
 import type { Attachment } from "@/lib/ai/claude";
 import { action } from "@/lib/action";
-import { endSession } from "@/lib/auth";
+import * as auth from "@/lib/auth";
 import { verifyPassword } from "@/lib/crypto";
 import { read, write } from "@/lib/ctx";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { today } from "@/lib/format";
 import * as f from "@/lib/forms";
 import { rateLimit } from "@/lib/rate-limit";
+import { COST_KINDS } from "@/lib/money";
+import { FIELDS } from "@/lib/price-list";
 import { draftScope } from "@/lib/scope/draft";
+import { guessJobType, JOB_TYPES, type JobType } from "@/lib/scope/job-type";
 import { automationSchema, COUNTRIES, rateSettingsSchema, termsSchema } from "@/lib/settings";
 import { readFile, removeFile } from "@/lib/storage";
 import * as assistant from "@/services/assistant";
@@ -20,10 +23,12 @@ import * as docs from "@/services/documents";
 import * as inv from "@/services/invoices";
 import * as jobs from "@/services/jobs";
 import { ensureLink, revokeLinks } from "@/services/links";
+import * as prices from "@/services/prices";
 import * as rec from "@/services/records";
 import * as req from "@/services/requests";
 
 const byId = z.object({ id: f.id });
+const jobType = z.enum(Object.keys(JOB_TYPES) as [JobType, ...JobType[]]);
 
 // ---- Customers and jobs --------------------------------------------------------------------------------------------
 export const saveCustomer = action(z.object({ id: f.id.nullable(), customer: f.customer }), (d) =>
@@ -31,20 +36,20 @@ export const saveCustomer = action(z.object({ id: f.id.nullable(), customer: f.c
 
 /** Reads a description (and any photos or PDFs) into a draft. Nothing is saved: the contractor edits it first. */
 export const draftQuote = action(z.object({ description: z.string().trim().max(8000, "Keep the description under 8,000 characters."), fileIds: z.array(f.id).max(6, "Use up to 6 files at a time.") }), async (d) => {
-  const { business, attachments, user } = await write(async (c, s) => {
+  const { business, attachments, user, products } = await write(async (c, s) => {
     const attachments: Attachment[] = [];
     for (const id of d.fileIds) { const { file, data } = await readFile(c, id); if (file.mime !== "image/heic") attachments.push({ mime: file.mime, data }); }
-    return { business: c.business, attachments, user: s.user.id };
+    return { business: c.business, attachments, user: s.user.id, products: await prices.chosenProducts(c) };
   });
   if (!d.description && !attachments.length) throw new UserError("Describe the work first.");
   await rateLimit("draft", user, 60, 3600);
-  const { run, ...draft } = await draftScope({ description: d.description, trade: business.trade, rates: business.rates, metric: business.units === "metric", today: today(business.timezone), attachments });
+  const { run, ...draft } = await draftScope({ description: d.description, trade: business.trade, rates: business.rates, metric: business.units === "metric", today: today(business.timezone), attachments, products });
   await write((c) => req.recordAiRun(c, "draft", run));
-  return draft;
+  return { ...draft, type: guessJobType(draft.jobName, draft.included) };
 });
 
 export const createJob = action(z.object({
-  customerId: f.id.nullable(), newCustomer: f.customer.nullable(), name: f.text("a name for the job", 120), siteAddress: f.maybe(), description: f.maybe(8000), startDate: f.maybeDate, scope: f.scopeLines, lines: f.lines, fileIds: z.array(f.id).max(20),
+  customerId: f.id.nullable(), newCustomer: f.customer.nullable(), name: f.text("a name for the job", 120), siteAddress: f.maybe(), description: f.maybe(8000), startDate: f.maybeDate, scope: f.scopeLines, lines: f.lines, fileIds: z.array(f.id).max(20), type: jobType.optional(),
 }), (d) => write(async (c) => {
   let customerId = d.customerId;
   if (!customerId) {
@@ -59,8 +64,14 @@ export const createJob = action(z.object({
   return job.id;
 }));
 
-export const updateJob = action(z.object({ id: f.id, name: f.text("a name for the job", 120), siteAddress: f.maybe(), startDate: f.maybeDate, endDate: f.maybeDate, progress: z.number().int().min(0).max(100) }), ({ id, ...d }) => write((c) => jobs.updateJob(c, id, d)));
+export const updateJob = action(z.object({ id: f.id, name: f.text("a name for the job", 120), siteAddress: f.maybe(), startDate: f.maybeDate, endDate: f.maybeDate, progress: z.number().int().min(0).max(100), type: jobType.optional() }), ({ id, ...d }) => write((c) => jobs.updateJob(c, id, d)));
 export const setJobStatus = action(z.object({ id: f.id, status: z.enum(["in_progress", "completed", "cancelled"]) }), (d) => write((c) => jobs.setJobStatus(c, d.id, d.status)));
+/** Closes the job and, if asked, prepares a draft invoice for whatever is approved and not billed. The contractor still checks and sends it. */
+export const completeJob = action(z.object({ id: f.id, invoice: z.boolean() }), (d) => write(async (c) => {
+  await jobs.setJobStatus(c, d.id, "completed");
+  const due = d.invoice ? await inv.billable(c, d.id) : null;
+  return { invoiceId: due && (due.quote || due.changeOrders.length) ? (await inv.createInvoice(c, d.id)).id : null };
+}));
 
 // ---- Quotes and change orders --------------------------------------------------------------------------------------
 const quoteInput = z.object({ lines: f.lines, discountCents: f.cents, taxes: f.taxes, depositCents: f.cents, notes: f.maybe(4000), terms: f.maybe(4000), validUntil: f.maybeDate });
@@ -105,8 +116,22 @@ export const updateInvoice = action(z.object({ id: f.id, discountCents: f.cents,
 }));
 export const voidInvoice = action(byId, (d) => write((c) => inv.voidInvoice(c, d.id)));
 export const recordPayment = action(z.object({ jobId: f.id, invoiceId: f.id.nullable(), kind: z.enum(["payment", "deposit", "refund"]), amountCents: f.cents, method: f.text("how it was paid", 40), receivedOn: f.date, note: f.maybe(500) }), (d) => write((c) => inv.recordPayment(c, d)));
-export const addCost = action(z.object({ jobId: f.id, kind: z.enum(["labour", "material", "other"]), description: f.text("what it was for", 200), hours: z.number().min(0).max(10_000).nullable(), amountCents: f.cents.nullable(), incurredOn: f.date, fileId: f.id.nullable() }), ({ jobId, ...d }) => write((c) => rec.addCost(c, jobId, d)));
+export const addCost = action(z.object({ jobId: f.id, kind: z.enum(COST_KINDS), workerId: f.id.nullable().optional(), description: f.text("what it was for", 200), hours: z.number().min(0).max(10_000).nullable(), amountCents: f.cents.nullable(), incurredOn: f.date, fileId: f.id.nullable() }), ({ jobId, ...d }) => write((c) => rec.addCost(c, jobId, d)));
 export const removeCost = action(byId, (d) => write((c) => rec.removeCost(c, d.id)));
+
+// ---- Price book ----------------------------------------------------------------------------------------------------
+export const searchPrices = action(z.object({ q: z.string().max(100) }), (d) => read((c) => prices.searchPrices(c, d.q, 30)));
+export const savePrice = action(z.object({ id: f.id.nullable(), supplier: z.string().trim().max(80), code: f.maybe(60), name: f.text("the product's name", 200), unit: z.string().trim().min(1, "Choose a unit.").max(12), costCents: f.cents, coverageSqft: z.number().positive().max(100_000).nullable(), useFor: z.enum(["walls", "ceiling", "trim", "primer"]).nullable(), pricedOn: f.date }), ({ id, ...d }) => write(async (c) => { await prices.savePrice(c, id, d); }));
+export const removePrice = action(byId, (d) => write((c) => prices.removePrice(c, d.id)));
+export const removeSupplier = action(z.object({ supplier: z.string().max(80) }), (d) => write((c) => prices.removeSupplier(c, d.supplier)));
+const column = z.number().int().min(0).max(200).optional();
+export const importPrices = action(z.object({ supplier: f.text("the supplier's name", 80), pricedOn: f.date, fileName: z.string().max(300), csv: z.string().min(1, "That file is empty.").max(900_000, "That file is too large. Split it into smaller ones."), header: z.number().int().min(0).max(50), map: z.object(Object.fromEntries(FIELDS.map((k) => [k, column])) as Record<(typeof FIELDS)[number], typeof column>) }), (d) => write((c) => prices.importPrices(c, d)));
+
+// ---- Login ---------------------------------------------------------------------------------------------------------
+const loginOwner = () => read(async (c, s) => { if (c.business.isDemo) throw new UserError("The demo has no password. Start your own account to use this."); return s.user.id; });
+export const changePassword = action(z.object({ current: z.string().max(200), next: f.password }), async (d) => auth.changePassword(await loginOwner(), d.current, d.next));
+export const makeRecoveryCodes = action(z.object({ password: z.string().max(200) }), async (d) => auth.makeRecoveryCodes(await loginOwner(), d.password));
+export const signOutOthers = action(z.object({}), async () => auth.signOutOthers(await loginOwner()));
 
 // ---- Notes, files, schedule ----------------------------------------------------------------------------------------
 export const addNote = action(z.object({ jobId: f.id, kind: z.enum(["note", "message_in", "message_out", "update"]), body: f.text("a note", 4000) }), (d) => write((c) => rec.addNote(c, d.jobId, d.kind, d.body)));
@@ -149,5 +174,5 @@ export const deleteAccount = action(z.object({ password: z.string().max(200), co
     if (!c.business.isDemo && !(await verifyPassword(d.password, u.passwordHash))) throw new UserError("That password isn't right.");
     await c.tx.execute(sql`select purge_current_business()`);
   });
-  await endSession();
+  await auth.endSession();
 });

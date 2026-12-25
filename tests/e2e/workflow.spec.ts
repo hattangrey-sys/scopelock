@@ -48,6 +48,7 @@ test("from a new customer to a paid invoice", async ({ page, browser }, info) =>
   await page.goto(`/app/jobs/${id}`);
   await page.getByRole("button", { name: /^Start/ }).first().click();
   await page.getByRole("button", { name: /complete|done|finish/i }).first().click();
+  await sheet(page).getByText("Prepare the invoice").click();
   await sheet(page).getByRole("button", { name: "Yes, it's complete" }).click();
   await expect(page).toHaveURL(/tab=money/);
 

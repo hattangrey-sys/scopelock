@@ -1,5 +1,6 @@
 import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { schema } from "@/db";
+import type { CostKind } from "@/db/schema";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { day, money, today, zonedToUtc } from "@/lib/format";
 import { roundCents } from "@/lib/money";
@@ -14,13 +15,19 @@ export async function addNote(ctx: Ctx, jobId: string, kind: "note" | "message_i
   if (kind === "update") await log(ctx, jobId, "update.posted", `Posted an update for the customer: “${body.slice(0, 120)}”`);
 }
 
-export async function addCost(ctx: Ctx, jobId: string, c: { kind: "labour" | "material" | "other"; description: string; hours: number | null; amountCents: number | null; incurredOn: string; fileId?: string | null }) {
+export type CostInput = { kind: CostKind; description: string; hours: number | null; amountCents: number | null; incurredOn: string; fileId?: string | null; workerId?: string | null };
+
+/** Hours are costed at the person's own rate when one is named and set, otherwise at the business's usual rate. */
+export async function addCost(ctx: Ctx, jobId: string, c: CostInput) {
   await getJob(ctx, jobId);
   if (c.incurredOn > today(ctx.business.timezone)) throw new UserError("That date is in the future.");
-  const amountCents = c.amountCents ?? (c.kind === "labour" && c.hours ? roundCents(c.hours * ctx.business.rates.labourCostCents) : null);
+  const labour = c.kind === "labour";
+  const [who] = labour && c.workerId ? await ctx.tx.select().from(schema.workers).where(eq(schema.workers.id, c.workerId)) : [];
+  if (labour && c.workerId && !who) throw new NotFoundError("That person");
+  const amountCents = c.amountCents ?? (c.kind === "labour" && c.hours ? roundCents(c.hours * (who?.costRateCents || ctx.business.rates.labourCostCents)) : null);
   if (!amountCents || amountCents <= 0) throw new UserError(c.kind === "labour" ? "Enter the hours, or an amount." : "Enter an amount above zero.");
-  await ctx.tx.insert(schema.costs).values({ businessId: ctx.business.id, jobId, ...c, amountCents });
-  await log(ctx, jobId, "cost.added", `Recorded a cost: ${c.description}, ${money(amountCents, ctx.business)}`);
+  await ctx.tx.insert(schema.costs).values({ businessId: ctx.business.id, jobId, ...c, hours: labour ? c.hours : null, workerId: who?.id ?? null, amountCents });
+  await log(ctx, jobId, "cost.added", `Recorded a cost: ${c.description}${who ? ` (${who.name})` : ""}, ${money(amountCents, ctx.business)}`);
 }
 
 export async function removeCost(ctx: Ctx, id: string) {

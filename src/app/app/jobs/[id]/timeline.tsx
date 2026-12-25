@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Section } from "@/components/bits";
 import { ago, dateTime } from "@/lib/format";
 import { NoteForm } from "./note-form";
@@ -15,7 +16,7 @@ export function TimelineTab({ d }: { d: JobData }) {
       </Section>
       <aside className="order-1 grid content-start gap-8 lg:order-2">
         <Section title="Add a note"><NoteForm jobId={d.f.job.id} customer={d.f.customer.name} /></Section>
-        {comments.length ? <Section title="Customer comments"><div className="rows border-y">{comments.map((c) => <div key={c.id} className="py-3"><p>“{c.comment}”</p><p className="mt-0.5 text-sm text-muted">{c.signerName}, on {doc.get(c.documentVersionId)}, {ago(c.createdAt)}</p></div>)}</div></Section> : null}
+        {comments.length ? <Section title="Customer comments"><div className="rows border-y">{comments.map((c) => <div key={c.id} className="py-3"><p>“{c.comment}”</p><p className="mt-0.5 text-sm text-muted">{c.signerName}, on {doc.get(c.documentVersionId)}, {ago(c.createdAt)}</p>{d.f.quote.status === "approved" ? <Link className="link text-sm" href={`/app/check?job=${d.f.job.id}&comment=${c.id}`}>Check it against the agreement</Link> : null}</div>)}</div></Section> : null}
         {d.notes.length ? <Section title="Notes"><div className="rows border-y">{d.notes.map((n) => <div key={n.id} className="py-3"><p className="whitespace-pre-line">{n.body}</p><p className="mt-0.5 text-sm text-muted">{KIND[n.kind]}, {n.author}, {ago(n.createdAt)}</p></div>)}</div></Section> : null}
       </aside>
     </div>

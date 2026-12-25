@@ -4,6 +4,7 @@ import { Empty, Figure, PageHead, Section, Status } from "@/components/bits";
 import { read } from "@/lib/ctx";
 import { day, money, plural } from "@/lib/format";
 import { loadBook, monthly, sumBook } from "@/services/book";
+import { ENOUGH, learn, type Drift } from "@/services/learning";
 import { MonthChart } from "./chart";
 
 export const metadata: Metadata = { title: "Insights" };
@@ -17,6 +18,7 @@ export default async function Insights({ searchParams }: { searchParams: Promise
   const cos = book.flatMap((f) => f.changeOrders).filter((c) => c.sentAt && c.decidedAt && ["approved", "declined"].includes(c.status));
   const wait = cos.length ? cos.reduce((t, c) => t + (c.decidedAt!.getTime() - c.sentAt!.getTime()), 0) / cos.length / 3_600_000 : null;
   const t = (k: "invoicedCents" | "costCents" | "collectedCents" | "profitCents") => months.reduce((s, x) => s + x[k], 0);
+  const past = learn(book), off = (d: Drift | null) => (!d ? "" : d.pct === 0 ? "As planned" : `${d.pct > 0 ? "+" : ""}${d.pct}%`);
   if (!book.length) return <div><PageHead title="Insights" /><Empty title="Nothing to show yet" action={<Link href="/app/jobs/new" className="btn btn-lime">New quote</Link>}>Once you have a job or two, you&apos;ll see what you earn on each, and what the extra work was worth.</Empty></div>;
   return (
     <div>
@@ -36,6 +38,11 @@ export default async function Insights({ searchParams }: { searchParams: Promise
           return <tr key={f.job.id} className="border-b"><td className="py-3"><Link href={`/app/jobs/${f.job.id}?tab=money`} className="font-medium hover:underline">{f.job.name}</Link><span className="mt-0.5 flex items-center gap-2 text-sm text-muted">{f.customer.name}<Status is={f.job.status} /></span></td><td className="hidden pl-4 text-right sm:table-cell">{m(p.revenueCents)}</td><td className="hidden pl-4 text-right sm:table-cell">{m(p.forecastCostCents)}</td><td className={`pl-4 text-right font-medium ${bad ? "text-red-text" : ""}`}>{m(p.forecastProfitCents)}</td><td className={`pl-4 text-right ${bad ? "text-red-text" : ""}`}>{p.forecastMarginPct === null ? "" : `${p.forecastMarginPct.toFixed(0)}%`}</td></tr>;
         })}</tbody></table></div> : <p className="text-muted">No approved jobs yet.</p>}
       </Section>
+      <Section title="What your finished jobs show" className="mt-12"><div id="finished" className="scroll-mt-6">
+        <p className="mb-4 max-w-2xl text-sm text-muted">Only finished jobs with real hours and costs recorded, up to the last 30 of each kind. Estimates and AI suggestions never count as history. From {ENOUGH} jobs of a kind, new quotes offer to adjust for what you usually miss.</p>
+        {past.length ? <><ul className="mb-5 grid gap-2">{past.map((r) => { const d = [["labour", r.labour], ["materials", r.material], ["equipment", r.equipment], ["subcontractors", r.subcontractor]] as [string, Drift | null][], bad = d.filter(([, x]) => x && x.jobs >= ENOUGH && x.over * 2 > x.jobs && x.pct >= 5); return bad.map(([k, x]) => <li key={r.type + k} className="scope-out py-1.5">{r.name}: {x!.over} of {x!.jobs} jobs cost more in {k} than planned, typically by {x!.pct}%.</li>); })}</ul>
+        <div className="overflow-x-auto" role="region" aria-label="Planned and actual by kind of work" tabIndex={0}><table className="w-full min-w-[40rem] text-left"><thead><tr className="border-b text-sm text-muted">{["Kind of work", "Finished", "Hours, planned to actual", "Labour", "Materials", "Materials, share of price", "Margin"].map((h, i) => <th key={h} scope="col" className={`py-2 font-medium ${i ? "pl-4 text-right" : ""}`}>{h}</th>)}</tr></thead><tbody className="rows">{past.map((r) => <tr key={r.type} className="border-b"><th scope="row" className="py-3 text-left font-medium">{r.name}</th><td className="pl-4 text-right">{r.jobs}</td><td className="pl-4 text-right">{r.hours ? `${r.hours.planned} to ${r.hours.actual}` : "Not recorded"}</td><td className="pl-4 text-right">{off(r.labour)}</td><td className="pl-4 text-right">{off(r.material)}</td><td className="pl-4 text-right">{r.materialSharePct === null ? "" : `${r.materialSharePct}%`}</td><td className="pl-4 text-right">{r.marginPct === null ? "" : `${r.marginPct}%`}</td></tr>)}</tbody></table></div></> : <p className="text-muted">Nothing to learn from yet. When you finish a job, record its hours and materials.</p>}
+      </div></Section>
       <Section title="For your accountant" className="mt-12"><div className="flex flex-wrap items-center gap-4"><a className="btn btn-line" href="/api/export/invoices">Download invoices as a spreadsheet</a><p className="text-sm text-muted">A CSV file that opens in Excel. There&apos;s no live link to QuickBooks yet.</p></div></Section>
     </div>
   );

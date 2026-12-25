@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TabBar } from "@/components/tab-bar";
 import Link from "next/link";
 import { ago, day, money, today } from "@/lib/format";
 import { getSession } from "@/lib/auth";
@@ -41,7 +42,7 @@ export default async function Portal({ params, searchParams }: { params: Promise
         {!doc ? <p className="text-soft">There&apos;s nothing to look at yet. {b.name} hasn&apos;t sent you a document.</p> :
           <div className="grid gap-8 lg:grid-cols-[1fr_19rem]">
             <div className="min-w-0">
-              {docs.length > 1 ? <nav aria-label="Documents" className="no-bar -mx-4 mb-5 flex gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">{docs.map((d) => <Link key={d.id} href={`${base}?doc=${d.id}`} scroll={false} aria-current={d.id === doc.id ? "page" : undefined} className={`min-w-44 rounded-lg border px-4 py-2.5 ${d.id === doc.id ? "border-ink bg-panel" : "border-line-strong hover:bg-panel"}`}><span className="block font-semibold whitespace-nowrap">{DOC[d.type]} {d.version.snapshot.number}</span><span className={`block text-sm whitespace-nowrap ${d.open ? "text-amber-text" : "text-muted"}`}>{d.note}</span></Link>)}</nav> : null}
+              {docs.length > 1 ? <TabBar current={doc.id} aria-label="Documents" className="no-bar -mx-4 mb-5 flex gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">{docs.map((d) => <Link key={d.id} href={`${base}?doc=${d.id}`} scroll={false} aria-current={d.id === doc.id ? "page" : undefined} className={`min-w-44 rounded-lg border px-4 py-2.5 ${d.id === doc.id ? "border-ink bg-panel" : "border-line-strong hover:bg-panel"}`}><span className="block font-semibold whitespace-nowrap">{DOC[d.type]} {d.version.snapshot.number}</span><span className={`block text-sm whitespace-nowrap ${d.open ? "text-amber-text" : "text-muted"}`}>{d.note}</span></Link>)}</TabBar> : null}
               <Document key={doc.version.id} token={token} versionId={doc.version.id} docId={doc.id} d={doc.version.snapshot} status={doc.status} expired={expired} paid={doc.paid} logo={b.logoFileId ? `${base}/logo` : null} pdf={`${base}/pdf/${doc.version.id}`} customerName={v.customerName}
                 approval={doc.approval ? { action: doc.approval.action, name: doc.approval.signerName ?? "", at: doc.approval.createdAt.toISOString(), when: day(doc.approval.createdAt, b, { year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }), comment: doc.approval.comment } : null} more={todo > 1 || (todo === 1 && doc.status !== "sent")} businessName={b.name} />
             </div>

@@ -17,6 +17,7 @@ import { quoteOf, type Ctx } from "./core";
 import { decide, saveChangeOrder, sendChangeOrder, sendQuote, type ScopeInput } from "./documents";
 import { createInvoice, getInvoice, recordPayment, sendInvoice } from "./invoices";
 import { createCustomer, createJob, setJobStatus } from "./jobs";
+import { savePrice } from "./prices";
 import { ensureLink } from "./links";
 import { agreementOf, priceItems, saveRequest } from "./requests";
 
@@ -57,6 +58,13 @@ export async function createDemo() {
     const cost = (days: number, jobId: string, kind: "labour" | "material" | "other", description: string, amountCents: number, hours: number | null = null) =>
       tx.insert(schema.costs).values({ businessId: b.id, jobId, kind, description, hours, amountCents, incurredOn: addDays(now, -days), createdAt: ago(days) });
     const file = async (days: number, jobId: string, category: FileCategory, name: string, asset: string, caption: string, shared = false) => saveFile(at(days, 8), { jobId, category, name, data: await photo(asset), caption, shared });
+
+    // An invented supplier, so nobody mistakes these for real shop prices.
+    const stock = (name: string, unit: string, costCents: number, useFor: "walls" | "ceiling" | "trim" | "primer" | null, days: number) => savePrice(at(days), null, { supplier: "Sample Paint Supply", code: null, name, unit, costCents, coverageSqft: null, useFor, pricedOn: addDays(now, -days) });
+    await stock("Interior eggshell, sample brand", "gal", 5_850, "walls", 12);
+    await stock("Ceiling flat, sample brand", "gal", 4_400, "ceiling", 12);
+    await stock("Trim enamel semi-gloss, sample brand", "gal", 6_900, "trim", 12);
+    await stock("Painter's tape, 1.5 in", "ea", 899, null, 200);
 
     // 1. Under way, with one approved extra and a fresh request nobody has priced yet.
     const smith = await person("John Smith", "416-555-0118", "42 Example Avenue");
@@ -119,7 +127,7 @@ export async function createDemo() {
       scope: scope(["Paint home office walls and ceiling, two coats"], ["Built-in shelves"]), lines: [work("Paint home office walls and ceiling, two coats", 11), paint("Wall and ceiling paint", 3)] });
     v = await sendQuote(at(79), office.id);
     await approve(78, "quote", v, "Marie Tremblay");
-    await cost(69, office.id, "labour", "Two half days", 35_200, 11);
+    await cost(69, office.id, "labour", "Two long days", 41_600, 13);
     await cost(69, office.id, "material", "Paint", 19_800);
     await file(70, office.id, "before", "Office before", "before.jpg", "Cracks by the window, before work");
     await setJobStatus(at(68), office.id, "completed");
@@ -127,6 +135,21 @@ export async function createDemo() {
     const inv4 = await createInvoice(at(67), office.id);
     await sendInvoice(at(67), inv4.id);
     await recordPayment(at(60), { jobId: office.id, invoiceId: inv4.id, kind: "payment", amountCents: (await getInvoice(at(60), inv4.id)).dueCents, method: "cheque", receivedOn: addDays(now, -60), note: null });
+
+    // Two more finished interiors that also took longer than planned, so there is a pattern to learn from.
+    for (const [days, who, phone, address, name, planned, took] of [[110, "Lena Fischer", "416-555-0126", "8 Imaginary Court", "Dining room repaint", 10, 12.5], [140, "Omar Haddad", "647-555-0158", "33 Pretend Street", "Condo living room", 14, 17]] as const) {
+      const c = await person(who, phone, address);
+      const j = await createJob(at(days), { customerId: c.id, name, siteAddress: `${address}, Toronto`, description: null, startDate: addDays(now, -days + 8), scope: scope(["Paint walls, two coats"], ["Ceiling painting"]), lines: [work("Paint walls, two coats", planned), paint("Wall paint", 3)] });
+      await approve(days - 2, "quote", await sendQuote(at(days - 1), j.id), who);
+      await cost(days - 9, j.id, "labour", "Painting, two days", took * 3200, took);
+      await cost(days - 9, j.id, "material", "Paint", 20_100);
+      await file(days - 8, j.id, "before", `${name} before`, "before.jpg", "Before work started");
+      await setJobStatus(at(days - 10), j.id, "completed");
+      await file(days - 10, j.id, "after", `${name} after`, "after.jpg", "Finished", true);
+      const i = await createInvoice(at(days - 11), j.id);
+      await sendInvoice(at(days - 11), i.id);
+      await recordPayment(at(days - 15), { jobId: j.id, invoiceId: i.id, kind: "payment", amountCents: (await getInvoice(at(days - 15), i.id)).dueCents, method: "e-transfer", receivedOn: addDays(now, -days + 15), note: null });
+    }
 
     // 5. Costs have run past the estimate.
     const singh = await person("Harpreet Singh", "905-555-0121", "3 Mockup Drive", "Brampton");

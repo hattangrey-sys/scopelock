@@ -76,10 +76,31 @@ export async function createInvoice(ctx: Ctx, jobId: string, pick?: { quote: boo
   ]);
   const c = await invoiceContent(ctx, inv.id, 0);
   await ctx.tx.update(schema.invoices).set({ subtotalCents: c.subtotalCents, taxCents: c.taxCents, totalCents: c.totalCents }).where(eq(schema.invoices.id, inv.id));
-  // Deposits already received count towards the first invoice.
-  await ctx.tx.update(schema.payments).set({ invoiceId: inv.id }).where(and(eq(schema.payments.jobId, jobId), isNull(schema.payments.invoiceId)));
+  await applyHeldMoney(ctx, jobId, inv.id, c.totalCents);
   await log(ctx, jobId, "invoice.created", `Drafted invoice ${docNumber("invoice", inv.number)} for ${money(c.totalCents, b)}`);
   return inv;
+}
+
+/**
+ * Puts money already received towards an invoice, but never more than it's for. When a deposit is larger, the rest stays
+ * on the job as its own entry and comes off the next invoice.
+ */
+async function applyHeldMoney(ctx: Ctx, jobId: string, invoiceId: string, totalCents: number) {
+  const p = schema.payments;
+  const held = await ctx.tx.select().from(p).where(and(eq(p.jobId, jobId), isNull(p.invoiceId))).orderBy(p.receivedOn, p.createdAt).for("update");
+  const attach = (id: string) => ctx.tx.update(p).set({ invoiceId }).where(eq(p.id, id));
+  let room = Math.max(0, totalCents);
+  for (const x of held.filter((h) => h.kind === "refund")) { await attach(x.id); room += x.amountCents; }
+  for (const x of held.filter((h) => h.kind !== "refund")) {
+    if (room <= 0) break;
+    if (x.amountCents > room) {
+      const { id: _id, ...rest } = x;
+      await ctx.tx.insert(p).values({ ...rest, amountCents: x.amountCents - room });
+      await ctx.tx.update(p).set({ amountCents: room }).where(eq(p.id, x.id));
+    }
+    await attach(x.id);
+    room -= Math.min(room, x.amountCents);
+  }
 }
 
 export async function getInvoice(ctx: Ctx, id: string) {
@@ -97,6 +118,9 @@ export async function updateInvoice(ctx: Ctx, id: string, input: { discountCents
   await ctx.tx.update(schema.invoices).set({
     ...input, discountCents: c.extra, subtotalCents: c.subtotalCents, taxCents: c.taxCents, totalCents: c.totalCents,
   }).where(eq(schema.invoices.id, id));
+  // A discount can leave a deposit larger than the invoice, so share it out again.
+  await ctx.tx.update(schema.payments).set({ invoiceId: null }).where(eq(schema.payments.invoiceId, id));
+  await applyHeldMoney(ctx, inv.jobId, id, c.totalCents);
 }
 
 export async function invoiceSnapshot(ctx: Ctx, inv: Invoice, version: number): Promise<DocumentSnapshot> {

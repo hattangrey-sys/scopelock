@@ -3,7 +3,7 @@
 Helps contractors get paid for extra work. It keeps the agreed scope, checks new requests against it, turns extras
 into change orders the customer approves by name, and puts only approved work on the invoice.
 
-Built first for residential painters in Canada. Status: **working product, not yet deployed or used by real customers.**
+Built first for residential painters in Canada. Status: **working and hosted for trial use. No real customers yet.**
 
 ## Run it
 
@@ -41,8 +41,9 @@ Nothing below is connected. The app works without it, and says so on Settings, C
 | For | Set | Without it |
 |---|---|---|
 | Claude: photo and PDF reading, better handling of unusual wording | `ANTHROPIC_API_KEY` | Built-in checker, estimator and assistant answer. Photos are stored, not read. |
-| Password reset by email | `RESEND_API_KEY`, `EMAIL_FROM` | Nobody can reset a forgotten password. |
+| Password reset by email | `RESEND_API_KEY`, `EMAIL_FROM` | A forgotten password can be reset only with a recovery code, made beforehand under Settings, Login. |
 | Daily clean-up of demos and old sessions | `CRON_SECRET`, plus a scheduler that calls `POST /api/cron` with `Authorization: Bearer <secret>` | Expired demos stay in the database. |
+| Live supplier prices | **Not built** | Prices are typed or imported from a supplier's CSV list, and show their source and date. |
 | Card payments, QuickBooks, Google or Outlook calendar, sending texts | **Not built** | Payments are recorded by hand. Invoices export as a spreadsheet. Messages open in the contractor's own app. |
 
 The default Claude model requires Anthropic to keep requests for 30 days. If you have a zero-retention agreement, set
@@ -92,6 +93,8 @@ Three rules worth knowing before changing anything:
   filter returns nothing, not someone else's data. Customer links are narrower still: one job, no costs or private notes.
 - **Sent documents can't change.** A revision is a new version and needs a new approval. Approvals and history can't be edited or deleted
   by the app, except when a whole account is deleted.
+- **Every price says where it came from.** `src/lib/price-basis.ts` records it on the line, privately: a supplier's dated price, your own rate, your finished
+  jobs, or a placeholder. Only finished jobs with recorded costs count as history (`src/services/learning.ts`).
 - **AI never sets a price, decides, or sends.** It suggests hours and classes with the agreement line it relied on.
 
 ## Tests
@@ -118,6 +121,8 @@ links, old versions, lost connection, Claude failing, and accessibility on every
 - Accuracy was measured on messages written for this project, not real ones.
 - Claude has only been tested against a stand-in, never the live service.
 - Photos sit in PostgreSQL. Move them to object storage before heavy use.
+- Price lists import from CSV only, up to 800 KB and 5,000 products. Excel files have to be saved as CSV first.
+- Suggestions from past jobs need three finished jobs of the same kind with recorded costs, and are only as good as those records.
 - HEIC photos are stored but most browsers can't show them.
 - Speech uses the browser's own service. It isn't in every browser.
 - Tax defaults are starting points. Quebec's rate is applied as two separate taxes on the same amount.

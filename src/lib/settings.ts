@@ -13,6 +13,10 @@ export const rateSettingsSchema = z.object({
   /** What an hour costs the business: wages, payroll costs, or your own draw. */
   labourCostCents: z.number().int().min(0).max(1_000_000),
   materialMarkupPct: z.number().min(0).max(500),
+  equipmentMarkupPct: z.number().min(0).max(500).default(10),
+  subcontractorMarkupPct: z.number().min(0).max(500).default(10),
+  /** The share of each quote you want to keep. 0 means no target. */
+  targetMarginPct: z.number().min(0).max(90).default(0),
   wallSqftPerHour: z.number().min(10).max(2000),
   ceilingSqftPerHour: z.number().min(10).max(2000),
   trimFtPerHour: z.number().min(5).max(1000),
@@ -41,6 +45,10 @@ export const automationSchema = z.object({
   costWarnPct: z.number().int().min(0).max(300),
   missingPhotos: z.boolean(),
   requestAlerts: z.boolean(),
+  /** Days before a start date to remind you, so the customer can be told. 0 is off. */
+  startReminderDays: z.number().int().min(0).max(30).default(2),
+  /** Drafts never sent, approved jobs with no date, jobs past their end date, finished jobs with no costs. */
+  looseEnds: z.boolean().default(true),
 });
 export type AutomationSettings = z.infer<typeof automationSchema>;
 
@@ -48,6 +56,9 @@ export const DEFAULT_RATES: RateSettings = {
   labourRateCents: 6500,
   labourCostCents: 3200,
   materialMarkupPct: 20,
+  equipmentMarkupPct: 10,
+  subcontractorMarkupPct: 10,
+  targetMarginPct: 0,
   wallSqftPerHour: 180,
   ceilingSqftPerHour: 160,
   trimFtPerHour: 60,
@@ -75,7 +86,13 @@ export const DEFAULT_AUTOMATION: AutomationSettings = {
   costWarnPct: 90,
   missingPhotos: true,
   requestAlerts: true,
+  startReminderDays: 2,
+  looseEnds: true,
 };
+
+/** Settings are saved whole, so an account made before a setting existed gets its default here. */
+export const withDefaults = <B extends { rates: RateSettings; terms: TermsSettings; automation: AutomationSettings }>(b: B): B =>
+  ({ ...b, rates: { ...DEFAULT_RATES, ...b.rates }, terms: { ...DEFAULT_TERMS, ...b.terms }, automation: { ...DEFAULT_AUTOMATION, ...b.automation } });
 
 type Region = { name: string; taxes: TaxLine[]; note?: string };
 const gst: TaxLine = { name: "GST", rate: 5000 };

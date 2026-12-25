@@ -2,12 +2,13 @@
 import { Download, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { saveChangeOrder, saveQuote, voidChangeOrder } from "@/app/app/actions";
-import { bare, key, LinesEditor, ScopeEditor, TaxPicker, Totals, withKeys, type Fmt } from "@/components/editors";
+import { bare, HistoryHints, key, LinesEditor, scaleLines, ScopeEditor, TaxPicker, Totals, withKeys, type Fmt } from "@/components/editors";
 import { SendMessage, type Recipient } from "@/components/share";
 import { Area, Confirm, Copy, MoneyField, Sheet, TextField, Toggle, useAct } from "@/components/ui";
 import type { ScopeKind } from "@/db/schema";
 import { lineAmount, type PricedLine } from "@/lib/money";
 import type { RateSettings, TaxLine } from "@/lib/settings";
+import type { Suggestion } from "@/services/learning";
 
 /** Set when a document has just been published, so the message to the customer opens by itself on the next screen. */
 let publishedAt = 0;
@@ -33,7 +34,8 @@ export function DocumentTools({ pdf, link, to, subject, body }: { pdf: string | 
 
 const Split = ({ main, side }: { main: ReactNode; side: ReactNode }) => <div className="grid gap-10 lg:grid-cols-[1fr_19rem]"><div className="min-w-0">{main}</div><aside className="lg:sticky lg:top-8 lg:self-start">{side}</aside></div>;
 
-export function QuoteEditor({ jobId, customer, fmt, rates, defaultTaxes, locked, status, initial, tools, children }: {
+export function QuoteEditor({ jobId, customer, fmt, rates, defaultTaxes, locked, status, initial, history, tools, children }: {
+  history: Suggestion[];
   jobId: string; customer: string; fmt: Fmt; rates: RateSettings; defaultTaxes: TaxLine[]; locked: boolean; status: string; tools: ReactNode; children: ReactNode;
   initial: { scope: { kind: ScopeKind; text: string }[]; lines: PricedLine[]; discountCents: number; depositCents: number; taxes: TaxLine[]; notes: string; terms: string; validUntil: string };
 }) {
@@ -55,12 +57,12 @@ export function QuoteEditor({ jobId, customer, fmt, rates, defaultTaxes, locked,
     main={<div className="grid gap-10">
       {status === "sent" ? <p className="rounded-lg border border-amber/50 bg-amber-wash px-4 py-3 text-sm">Saving takes back the version {customer} has now. They can answer again once you send the new one.</p> : null}
       <section><h2 className="mb-4 text-[1.2rem]!">What you&apos;re agreeing to</h2><ScopeEditor value={scope} onChange={setScope} /></section>
-      <section><h2 className="mb-1 text-[1.2rem]!">Prices</h2><LinesEditor value={lines} onChange={setLines} fmt={fmt} rates={rates} allowOptional /></section>
+      <section><h2 className="mb-1 text-[1.2rem]!">Prices</h2><HistoryHints suggestions={history} lines={lines} onChange={setLines} /><LinesEditor value={lines} onChange={setLines} fmt={fmt} rates={rates} allowOptional /></section>
       <section className="grid gap-4 sm:grid-cols-2"><MoneyField label="Discount" cents={q.discountCents} onChange={(discountCents) => set({ discountCents: Math.max(0, discountCents) })} /><MoneyField label="Deposit to book" cents={q.depositCents} onChange={(depositCents) => set({ depositCents: Math.max(0, depositCents) })} />
         <TextField label="Valid until" type="date" value={q.validUntil} onChange={(validUntil) => set({ validUntil })} /><div className="flex items-end"><TaxPicker taxes={q.taxes} defaults={defaultTaxes} onChange={(taxes) => set({ taxes })} /></div>
         <Area className="sm:col-span-2" label="Note to the customer" value={q.notes} onChange={(notes) => set({ notes })} /><Area className="sm:col-span-2" label="Terms" rows={4} value={q.terms} onChange={(terms) => set({ terms })} /></section>
     </div>}
-    side={<div className="panel p-5"><Totals lines={lines} discountCents={q.discountCents} taxes={q.taxes} fmt={fmt} /><button className="btn btn-lime mt-5 w-full" disabled={busy} onClick={() => save(false)}>{busy ? "Saving..." : "Save and preview"}</button><button className="btn btn-quiet mt-1 w-full" onClick={() => { setEditing(false); setScope(withKeys(initial.scope)); setLines(withKeys(initial.lines)); setQ(initial); }}>Discard changes</button></div>} />;
+    side={<div className="panel p-5"><Totals lines={lines} discountCents={q.discountCents} taxes={q.taxes} fmt={fmt} targetPct={rates.targetMarginPct} onScale={(k) => setLines(scaleLines(lines, k))} /><button className="btn btn-lime mt-5 w-full" disabled={busy} onClick={() => save(false)}>{busy ? "Saving..." : "Save and preview"}</button><button className="btn btn-quiet mt-1 w-full" onClick={() => { setEditing(false); setScope(withKeys(initial.scope)); setLines(withKeys(initial.lines)); setQ(initial); }}>Discard changes</button></div>} />;
 }
 
 export function ChangeOrderEditor({ jobId, id, status, sentBefore, customer, fmt, rates, defaultTaxes, previous, initial, initialFree, tools, children }: {
@@ -91,5 +93,5 @@ export function ChangeOrderEditor({ jobId, id, status, sentBefore, customer, fmt
       <section><h2 className="mb-1">Prices</h2><p className="text-sm text-muted">Use a negative price for a credit.</p><LinesEditor value={lines} onChange={setLines} fmt={fmt} rates={rates} allowCredit /></section>
       <section className="grid gap-4 sm:grid-cols-2"><div className="sm:col-span-2"><Toggle label="Do this for free" detail="The customer still sees what it's worth, and it's recorded as your choice." on={free} onChange={(v) => { setFree(v); if (!v) set({ discountCents: 0 }); }} /></div>{free ? null : <MoneyField label="Discount" cents={c.discountCents} onChange={(discountCents) => set({ discountCents: Math.max(0, discountCents) })} />}<TextField label="Extra working days" inputMode="decimal" value={days} onChange={setDays} /><TaxPicker taxes={c.taxes} defaults={defaultTaxes} onChange={(taxes) => set({ taxes })} /></section>
     </div>}
-    side={<div className="panel p-5"><Totals lines={lines} discountCents={discount} taxes={c.taxes} fmt={fmt} previous={previous} /><div className="mt-5">{publish}</div><button className="btn btn-line mt-2 w-full" disabled={busy} onClick={() => save(false)}>{busy ? "Saving..." : "Save as a draft"}</button><div className="mt-1 grid">{cancel}</div></div>} />;
+    side={<div className="panel p-5"><Totals lines={lines} discountCents={discount} taxes={c.taxes} fmt={fmt} previous={previous} targetPct={free ? 0 : rates.targetMarginPct} onScale={(k) => setLines(scaleLines(lines, k))} /><div className="mt-5">{publish}</div><button className="btn btn-line mt-2 w-full" disabled={busy} onClick={() => save(false)}>{busy ? "Saving..." : "Save as a draft"}</button><div className="mt-1 grid">{cancel}</div></div>} />;
 }

@@ -5,7 +5,7 @@ import { LinkBox } from "@/components/share";
 import { day, docNumber, money, plural } from "@/lib/format";
 import { itemValue } from "@/services/requests";
 import type { JobData } from "./page";
-import { StatusButton } from "./status-button";
+import { CompleteButton, StartButton, type Loose } from "./status-button";
 
 /** The one thing that moves this job forward, worked out from where it stands. */
 function nextStep(d: JobData): { title: string; body: string; href?: string; action?: string; status?: "in_progress" | "completed" } {
@@ -29,9 +29,21 @@ function nextStep(d: JobData): { title: string; body: string; href?: string; act
   return { title: "Done and paid", body: "Keep a copy of the full record.", href: `/api/jobs/${id}/record`, action: "Download the record" };
 }
 
+function looseEnds(d: JobData): Loose[] {
+  const { f } = d, base = `/app/jobs/${f.job.id}`, out: Loose[] = [];
+  const open = f.items.filter((i) => i.decision === "pending" && i.classification !== "included").length, waiting = f.changeOrders.filter((c) => c.status === "sent" || c.status === "draft");
+  if (open) out.push({ warn: true, text: `${plural(open, "request still needs", "requests still need")} a decision.`, href: `${base}?tab=requests` });
+  if (waiting.length) out.push({ warn: true, text: `${waiting.map((c) => docNumber("change_order", c.number)).join(" and ")} ${waiting.length === 1 ? "isn't" : "aren't"} approved, so ${waiting.length === 1 ? "it" : "they"} can't be invoiced.`, href: `${base}/change/${waiting[0].id}` });
+  if (!f.photos.after) out.push({ text: "There are no photos of the finished work.", href: `${base}?tab=proof` });
+  if (!f.actual.labour && f.estimated.labour) out.push({ text: "No hours are recorded, so the profit will look higher than it was.", href: `${base}?tab=money` });
+  if (!f.actual.material && f.estimated.material) out.push({ text: "No materials are recorded.", href: `${base}?tab=money` });
+  return out;
+}
+
 export function ScopeTab({ d, viewed }: { d: JobData; viewed: string | null }) {
   const { f, b, scope } = d, m = (c: number) => money(c, b), base = `/app/jobs/${f.job.id}`;
   const step = nextStep(d);
+  const finish = (plain: boolean) => <CompleteButton id={f.job.id} plain={plain} loose={looseEnds(d)} canInvoice={!!d.billable.quote || d.billable.changeOrders.length > 0} />;
   const inc = scope.filter((s) => s.kind === "included"), original = inc.filter((s) => !s.changeOrderId), added = inc.filter((s) => s.changeOrderId);
   const loose = f.items.filter((i) => ["pending", "clarify"].includes(i.decision) && i.classification !== "included");
   const agreed = f.quote.status === "approved", outside = d.pending.length + loose.length;
@@ -59,8 +71,8 @@ export function ScopeTab({ d, viewed }: { d: JobData; viewed: string | null }) {
       </div>
       <aside className="contents lg:grid lg:content-start lg:gap-7">
         <div className="panel order-first p-5 lg:order-none"><h2 className="text-[1.15rem]!">{step.title}</h2><p className="mt-1.5 text-soft">{step.body}</p>
-          <div className="mt-4 flex flex-wrap gap-2">{step.status ? <StatusButton id={f.job.id} status={step.status} label={step.action!} /> : step.href ? (step.href.startsWith("/api") ? <a className="btn btn-lime" href={step.href}>{step.action}</a> : <Link className="btn btn-lime" href={step.href}>{step.action}<ArrowRight size={17} aria-hidden /></Link>) : null}
-            {agreed && ["approved", "in_progress"].includes(f.job.status) ? <Link className="btn btn-line" href={`${base}?tab=requests`}>Check a request</Link> : null}</div></div>
+          <div className="mt-4 flex flex-wrap gap-2">{step.status === "in_progress" ? <StartButton id={f.job.id} label={step.action!} /> : step.status === "completed" ? finish(false) : step.href ? (step.href.startsWith("/api") ? <a className="btn btn-lime" href={step.href}>{step.action}</a> : <Link className="btn btn-lime" href={step.href}>{step.action}<ArrowRight size={17} aria-hidden /></Link>) : null}
+            {agreed && ["approved", "in_progress"].includes(f.job.status) ? <Link className="btn btn-line" href={`${base}?tab=requests`}>Check a request</Link> : null}{f.job.status === "in_progress" && step.status !== "completed" ? finish(true) : null}</div></div>
         <div className="grid grid-cols-2 gap-5"><Figure label="Agreed total" value={m(f.contractCents)} note="Tax included" /><Figure label="Received" value={m(f.receivedCents)} /><Figure label="Extra work approved" value={m(f.protectedCents)} tone={f.protectedCents ? "lime" : undefined} /><Figure label="Still undecided" value={m(f.atRiskCents)} tone={f.atRiskCents ? "amber" : undefined} /></div>
         {f.job.status === "in_progress" ? <div><div className="mb-1.5 flex justify-between text-sm"><span className="text-muted">Progress</span><span>{f.job.progress}%</span></div><div className="h-2 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-lime-text" style={{ width: `${f.job.progress}%` }} /></div></div> : null}
         <section className="border-t pt-5"><h2 className="mb-2">Customer&apos;s private page</h2>
