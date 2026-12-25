@@ -6,7 +6,8 @@ import { UserError } from "@/lib/errors";
 import { CA_REGIONS, DEFAULT_AUTOMATION, DEFAULT_RATES, DEFAULT_TERMS } from "@/lib/settings";
 
 export async function createAccount(input: { name: string; email: string; password: string; businessName: string; isDemo?: boolean }) {
-  const passwordHash = await hashPassword(input.password);
+  // Nobody logs in to a demo by password. "none" never verifies, and skipping the hash makes demos open sooner on small servers.
+  const passwordHash = input.isDemo ? "none" : await hashPassword(input.password);
   const businessId = randomUUID();
   return withScope({ businessId }, async (tx) => {
     const [user] = await tx.insert(schema.users).values({ name: input.name, email: input.email, passwordHash }).onConflictDoNothing().returning();
