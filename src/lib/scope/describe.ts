@@ -224,8 +224,11 @@ export function describe(description: string, pack: TradePack, today: string): D
   const holes = new RegExp(`\\b${NUM} (?:(?:small|large|big|tiny|nail|little) )?(?:holes?|cracks?|dents?|dings?)\\b`).exec(kept);
   const hours = /\b(\d+(?:\.\d+)?) ?(?:hours?|hrs?)\b/.exec(s);
   const c = concepts(kept, pack);
+  // Nobody has a 600 sq ft living room to paint in a day or two: for one ordinary room, that's the walls.
+  const oneRoom = !wholeHome && order.length === 1 && !FLOORS.has(order[0]);
+  const walls = size != null && (ofWalls || (oneRoom && size >= 450));
   return {
-    rooms, work, missed, outSurfaces, outAreas, coats: c.coats ?? 2, floorArea: size != null && !ofWalls ? size : null, wallArea: size != null && ofWalls ? size : null, dims, wholeHome,
+    rooms, work, missed, outSurfaces, outAreas, coats: c.coats ?? 2, floorArea: size != null && !walls ? size : null, wallArea: walls ? size : null, dims, wholeHome,
     accentWalls: accent ? (accent[1] ? num(accent[1]) : 1) : 0, prime, bigDamage: c.size === "large", doors: doors || null, holes: holes ? num(holes[1]) : null,
     customerPaints, customerMoves, start, hours: hours ? Number(hours[1]) : null, labourCents: labour, materialsCents: materials, totalCents: total,
   };

@@ -54,7 +54,7 @@ export async function customer(browser: Browser, link: string, opts = {}) {
 export async function approve(page: Page, name = "Casey Customer") {
   const button = page.getByRole("button", { name: /^Approve/ });
   await expect(button).toBeDisabled();
-  await page.getByRole("checkbox").last().check(); await page.getByLabel("Type your full name").first().fill(name);
+  await page.getByRole("region", { name: "Your answer" }).getByRole("checkbox").last().check(); await page.getByLabel("Type your full name").first().fill(name);
   await button.click();
   await expect(page.getByRole("heading", { name: `Approved by ${name}` })).toBeVisible();
 }

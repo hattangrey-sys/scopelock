@@ -9,9 +9,10 @@ import { getJob, log, type Ctx } from "./core";
 export type Appointment = typeof schema.appointments.$inferSelect;
 export type Worker = typeof schema.workers.$inferSelect;
 
-export async function addNote(ctx: Ctx, jobId: string, kind: "note" | "message_in" | "message_out" | "update", body: string) {
+export async function addNote(ctx: Ctx, jobId: string, kind: "note" | "message_in" | "message_out" | "update" | "reply", body: string) {
   await getJob(ctx, jobId);
   await ctx.tx.insert(schema.notes).values({ businessId: ctx.business.id, jobId, kind, body, author: ctx.actor, createdAt: ctx.at });
+  if (kind === "reply") await log(ctx, jobId, "reply.posted", `Replied to the customer: “${body.slice(0, 120)}”`);
   if (kind === "update") await log(ctx, jobId, "update.posted", `Posted an update for the customer: “${body.slice(0, 120)}”`);
 }
 

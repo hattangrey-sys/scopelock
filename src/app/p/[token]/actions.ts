@@ -38,8 +38,8 @@ export const answer = action(z.object({
   return { version: v.version };
 });
 
-export const sendComment = action(z.object({ token, versionId: f.id, name: f.text("your name", 100), text: f.text("a message", 2000) }), async (d) => {
+export const sendComment = action(z.object({ token, versionId: f.id, name: f.text("your name", 100), text: f.text("a message", 2000), change: z.boolean().default(false) }), async (d) => {
   const o = await open(d.token);
   if (o.own && !o.own.business.isDemo) throw new UserError("You're logged in as the contractor. This box is for your customer.");
-  await asCustomer(o.scope, (c) => portal.comment(c, o.scope, { versionId: d.versionId, name: d.name, text: d.text, ip: o.ip, userAgent: o.userAgent }));
+  await asCustomer(o.scope, (c) => portal.comment(c, o.scope, { versionId: d.versionId, name: d.name, text: d.text, change: d.change, ip: o.ip, userAgent: o.userAgent }));
 });

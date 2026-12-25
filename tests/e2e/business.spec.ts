@@ -72,6 +72,26 @@ test("crew costs, a customer's message, and finishing with the invoice ready", a
   await expect(page.getByText(/Q-1001/).first()).toBeVisible(); expect(dollars(await page.getByText(/^(Received|Paid|Less).*/).first().locator("..").innerText())).toBe(100);
 });
 
+test("a customer asks for a change, gets a reply, then approves the new version", async ({ page, browser }) => {
+  await signUp(page, "Back And Forth Painting");
+  const { id, link } = await quoteJob(page), their = await customer(browser, link, { viewport: { width: 390, height: 800 } });
+  await their.getByLabel("Your message").fill("Can you do it in satin instead?"); await their.getByLabel("I'd like Q-1001 changed before I approve it").check(); await their.getByRole("button", { name: "Send the message" }).click();
+  await expect(their.getByText(/^You asked for a change\./)).toBeVisible();
+  expect(await their.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await page.goto("/app"); await expect(page.getByText("Casey Customer wants a change to Q-1001")).toBeVisible();
+  await page.getByRole("link", { name: "Open it", exact: true }).click(); await expect(page).toHaveURL(/\/quote/); await expect(page.getByText("“Can you do it in satin instead?”")).toBeVisible();
+  await page.getByRole("link", { name: "reply to them" }).click();
+  await page.getByLabel("Reply to Casey Customer").fill("Yes, satin is the same price. New version coming."); await page.getByRole("button", { name: "Post the reply" }).click(); await expect(page.getByText("You, just now")).toBeVisible();
+  await page.goto("/app"); await expect(page.getByText("wants a change")).toHaveCount(0);
+  await their.reload(); await expect(their.getByRole("list", { name: "Messages" }).getByText("Yes, satin is the same price. New version coming.")).toBeVisible();
+
+  await page.goto(`/app/jobs/${id}/quote`); await page.getByRole("button", { name: "Revise it" }).click(); await page.getByRole("button", { name: "Add included work" }).click(); await page.keyboard.type("Satin finish on all walls"); await page.getByRole("button", { name: /^Save/ }).first().click();
+  await page.getByRole("button", { name: "Send this quote" }).click(); await sheet(page).getByRole("button", { name: "Yes, continue" }).click(); await expect(sheet(page).getByRole("heading", { name: /^Send to/ })).toBeVisible();
+  await their.reload(); await expect(their.getByText(/^You asked for a change\./)).toHaveCount(0); await expect(their.getByText("Satin finish on all walls")).toBeVisible();
+  await approve(their); await page.goto(`/app/jobs/${id}`); await expect(page.getByText("Ready to start")).toBeVisible();
+});
+
 test("recovery codes and a changed password", async ({ page, browser }) => {
   const email = await signUp(page, "Locked Out Painting"), headers = { "x-forwarded-for": `10.9.${Date.now() % 250}.7` };
   const other = await (await browser.newContext({ extraHTTPHeaders: headers })).newPage();

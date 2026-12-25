@@ -4,6 +4,7 @@ import { Figure, Section } from "@/components/bits";
 import { LinkBox } from "@/components/share";
 import { day, docNumber, money, plural } from "@/lib/format";
 import { itemValue } from "@/services/requests";
+import { changeAskedOn } from "@/services/messages";
 import type { JobData } from "./page";
 import { CompleteButton, StartButton, type Loose } from "./status-button";
 
@@ -15,6 +16,8 @@ function nextStep(d: JobData): { title: string; body: string; href?: string; act
   if (f.job.status === "cancelled") return { title: "This job is cancelled", body: "Its record is kept, and you can still export it." };
   if (f.quote.status === "draft") return { title: "Send the quote", body: "Check the scope and price, then send it to your customer to approve.", href: `${base}/quote`, action: "Open the quote" };
   if (f.quote.status === "declined") return { title: "The quote was declined", body: "Revise it and send a new version if they're still interested.", href: `${base}/quote`, action: "Revise the quote" };
+  const wants = changeAskedOn(d.said, f.quote);
+  if (wants && !wants.answered) return { title: `${wants.name ?? f.customer.name} wants a change`, body: `“${wants.text.slice(0, 160)}”`, href: `${base}/quote`, action: "Open the quote" };
   if (f.quote.status === "sent") return { title: "Waiting for approval", body: `Don't start until ${f.customer.name} approves the quote.`, href: `${base}/quote`, action: "View the quote" };
   if (open.length) return { title: `Decide on ${plural(open.length, "request")}`, body: "Your customer asked for work that may be outside the agreement.", href: `${base}?tab=requests`, action: "Review" };
   if (draftCo) return { title: `Finish ${docNumber("change_order", draftCo.number)}`, body: "It's priced but hasn't been sent.", href: `${base}/change/${draftCo.id}`, action: "Check and send" };

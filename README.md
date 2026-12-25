@@ -120,6 +120,7 @@ links, old versions, lost connection, Claude failing, and accessibility on every
 - The quote drafter is right on about 7 descriptions in 8, measured on 16 it hadn't seen. Check rooms and sizes before sending.
 - Accuracy was measured on messages written for this project, not real ones.
 - Claude has only been tested against a stand-in, never the live service.
+- Customers aren't notified of replies or updates on their page. The contractor sends the link.
 - Photos sit in PostgreSQL. Move them to object storage before heavy use.
 - Price lists import from CSV only, up to 800 KB and 5,000 products. Excel files have to be saved as CSV first.
 - Suggestions from past jobs need three finished jobs of the same kind with recorded costs, and are only as good as those records.

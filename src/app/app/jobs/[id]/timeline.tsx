@@ -2,12 +2,13 @@ import Link from "next/link";
 import { Section } from "@/components/bits";
 import { ago, dateTime } from "@/lib/format";
 import { NoteForm } from "./note-form";
+import { Reply } from "./reply";
 import type { JobData } from "./page";
 
-const KIND = { note: "Private note", update: "Update for the customer", message_in: "From the customer", message_out: "To the customer" };
+const KIND = { note: "Private note", update: "Update for the customer", reply: "Your reply", message_in: "From the customer", message_out: "To the customer" };
 export function TimelineTab({ d }: { d: JobData }) {
-  const { b } = d, comments = d.approvals.filter((a) => a.action === "commented"), doc = new Map(d.versions.map((v) => [v.id, v.snapshot.number]));
-  const colour = (t: string) => (/approved|payment\.(payment|deposit)|completed/.test(t) ? "bg-lime-text" : /declined|void|cancelled|removed|refund|revoked/.test(t) ? "bg-red" : /request|commented|change_order\.(sent|created)/.test(t) ? "bg-amber" : "bg-line-strong");
+  const { b } = d, notes = d.notes.filter((n) => n.kind !== "reply");
+  const colour = (t: string) => (/approved|payment\.(payment|deposit)|completed/.test(t) ? "bg-lime-text" : /declined|void|cancelled|removed|refund|revoked/.test(t) ? "bg-red" : /request|commented|change_asked|change_order\.(sent|created)/.test(t) ? "bg-amber" : "bg-line-strong");
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_22rem]">
       <Section title="Everything that happened" className="order-2 min-w-0 lg:order-1">
@@ -15,9 +16,9 @@ export function TimelineTab({ d }: { d: JobData }) {
         <p className="mt-6 text-sm text-muted">This history can only be added to. Nobody can edit it, including you.</p>
       </Section>
       <aside className="order-1 grid content-start gap-8 lg:order-2">
+        {d.messages.length ? <Section title="Messages"><ul className="mb-5 grid gap-4 border-y py-4">{d.messages.map((x) => <li key={x.id} className={x.from === "contractor" ? "scope-in py-1" : undefined}><p className="break-words whitespace-pre-line">{x.text}</p><p className="mt-0.5 text-sm text-muted">{x.from === "contractor" ? "You" : x.name}{x.change ? `, asking for a change to ${x.about}` : x.about ? `, on ${x.about}` : ""}, {ago(x.at)}</p>{x.from === "customer" && !x.change && d.f.quote.status === "approved" ? <Link className="link text-sm" href={`/app/check?job=${d.f.job.id}&comment=${x.id}`}>Check it against the agreement</Link> : null}</li>)}</ul><Reply jobId={d.f.job.id} customer={d.f.customer.name} /></Section> : null}
         <Section title="Add a note"><NoteForm jobId={d.f.job.id} customer={d.f.customer.name} /></Section>
-        {comments.length ? <Section title="Customer comments"><div className="rows border-y">{comments.map((c) => <div key={c.id} className="py-3"><p>“{c.comment}”</p><p className="mt-0.5 text-sm text-muted">{c.signerName}, on {doc.get(c.documentVersionId)}, {ago(c.createdAt)}</p>{d.f.quote.status === "approved" ? <Link className="link text-sm" href={`/app/check?job=${d.f.job.id}&comment=${c.id}`}>Check it against the agreement</Link> : null}</div>)}</div></Section> : null}
-        {d.notes.length ? <Section title="Notes"><div className="rows border-y">{d.notes.map((n) => <div key={n.id} className="py-3"><p className="whitespace-pre-line">{n.body}</p><p className="mt-0.5 text-sm text-muted">{KIND[n.kind]}, {n.author}, {ago(n.createdAt)}</p></div>)}</div></Section> : null}
+        {notes.length ? <Section title="Notes"><div className="rows border-y">{notes.map((n) => <div key={n.id} className="py-3"><p className="whitespace-pre-line">{n.body}</p><p className="mt-0.5 text-sm text-muted">{KIND[n.kind]}, {n.author}, {ago(n.createdAt)}</p></div>)}</div></Section> : null}
       </aside>
     </div>
   );

@@ -1,4 +1,5 @@
 import { eq, gt, sql } from "drizzle-orm";
+import { changeAskedOn, whatCustomersSaid } from "./messages";
 import { schema } from "@/db";
 import { day, daysBetween, docNumber, money, plural, today } from "@/lib/format";
 import { COST_KINDS, invoiceState, jobProfit, type ByKind, type InvoiceState, type JobProfit } from "@/lib/money";
@@ -107,7 +108,7 @@ export async function alertsFor(ctx: Ctx, book: JobFigures[]): Promise<Alert[]> 
   const m = (c: number) => money(c, b);
   const now = today(b.timezone);
   const checked = new Set((await ctx.tx.select({ job: schema.requests.jobId, text: schema.requests.rawText }).from(schema.requests).where(eq(schema.requests.channel, "portal"))).map((r) => `${r.job}:${r.text}`));
-  const comments = await ctx.tx.select().from(schema.approvals).where(eq(schema.approvals.action, "commented")).orderBy(sql`${schema.approvals.createdAt} desc`).limit(50);
+  const messages = await whatCustomersSaid(ctx);
   for (const f of book) {
     if (f.job.status === "cancelled") continue;
     const { job, customer, quote } = f;
@@ -120,15 +121,23 @@ export async function alertsFor(ctx: Ctx, book: JobFigures[]): Promise<Alert[]> 
       out.push({ key: `requests:${job.id}:${open.at(-1)!.id}`, level: "decision", title: `${plural(open.length, "request")} may be extra work`, href: `${href}?tab=requests`, action: "Review", valueCents: value,
         detail: `${job.name}: ${open.slice(0, 2).map((i) => `“${i.text}”`).join(", ")}${open.length > 2 ? " and more" : ""}` });
     }
+    const said = messages.filter((x) => x.jobId === job.id), quoted = (t: string) => `“${t.slice(0, 120)}${t.length > 120 ? "..." : ""}”`;
+    const asked = (doc: { id: string; status: string; version: number }, number: string, to: string, valueCents: number) => {
+      const x = changeAskedOn(said, doc);
+      if (x && !x.answered) out.push({ key: `change:${x.id}`, level: "decision", title: `${x.name ?? customer.name} wants a change to ${number}`, detail: `${quoted(x.text)} Send a new version, or reply.`, href: to, action: "Open it", valueCents });
+      return !!x;
+    };
     const expired = quote.status === "sent" && !!quote.validUntil && quote.validUntil < now;
+    const wantsChange = asked(quote, docNumber("quote", quote.number), `${href}/quote`, quote.totalCents);
     if (a.quoteFollowUpDays && expired)
       out.push({ key: `expired:${quote.id}:${quote.version}`, level: "decision", title: `${docNumber("quote", quote.number)} has expired`, detail: `${customer.name} can't approve it any more. Send a new version if you'd still like the job.`, href: `${href}/quote`, action: "Renew it", valueCents: quote.totalCents });
-    else if (a.quoteFollowUpDays && quote.status === "sent" && quote.sentAt && daysBetween(quote.sentAt) >= a.quoteFollowUpDays)
+    else if (a.quoteFollowUpDays && !wantsChange && quote.status === "sent" && quote.sentAt && daysBetween(quote.sentAt) >= a.quoteFollowUpDays)
       out.push({ key: `quote:${quote.id}:${quote.version}`, level: "decision", title: `No answer on ${docNumber("quote", quote.number)}`, detail: `${customer.name} has had it for ${plural(daysBetween(quote.sentAt), "day")}. ${m(quote.totalCents)}.`,
         href: `${href}/quote`, action: "Follow up", valueCents: quote.totalCents, reminder: remind(`Your quote for ${job.name}`, `just checking in on the quote for ${job.name}. Happy to answer any questions. You can read and approve it here:\n{link}`) });
     for (const c of f.changeOrders) {
       const n = docNumber("change_order", c.number);
-      if (a.approvalReminderDays && c.status === "sent" && c.sentAt && daysBetween(c.sentAt) >= a.approvalReminderDays)
+      const wants = asked(c, n, `${href}/change/${c.id}`, c.subtotalCents);
+      if (a.approvalReminderDays && !wants && c.status === "sent" && c.sentAt && daysBetween(c.sentAt) >= a.approvalReminderDays)
         out.push({ key: `co:${c.id}:${c.version}`, level: "money", title: `${n} still isn't approved`, detail: `${job.name}: ${c.title}. Don't start this work yet.`, href: `${href}/change/${c.id}`, action: "Remind", valueCents: c.subtotalCents,
           reminder: remind(`Change order for ${job.name}`, `the change order for “${c.title}” is waiting for your OK. I'll start on it once it's approved:\n{link}`) });
       if (c.status === "draft") out.push({ key: `codraft:${c.id}`, level: "decision", title: `${n} hasn't been sent`, detail: `${job.name}: ${c.title}.`, href: `${href}/change/${c.id}`, action: "Finish", valueCents: c.subtotalCents });
@@ -160,10 +169,10 @@ export async function alertsFor(ctx: Ctx, book: JobFigures[]): Promise<Alert[]> 
     }
     if (a.missingPhotos && job.status === "in_progress" && !f.photos.before) out.push({ key: `before:${job.id}`, level: "tidy", title: "No “before” photos", detail: `${job.name} has started without a record of how it looked.`, href: `${href}?tab=proof`, action: "Add photos", valueCents: 0 });
     if (a.missingPhotos && job.status === "completed" && !f.photos.after) out.push({ key: `after:${job.id}`, level: "tidy", title: "No photos of the finished work", detail: `${job.name} is complete.`, href: `${href}?tab=proof`, action: "Add photos", valueCents: 0 });
-    const c = comments.find((x) => x.jobId === job.id);
-    if (c && daysBetween(c.createdAt) < 14 && !checked.has(`${job.id}:${c.comment}`)) out.push(quote.status === "approved"
-      ? { key: `comment:${c.id}`, level: "decision", title: `${c.signerName ?? customer.name} wrote to you`, detail: `“${(c.comment ?? "").slice(0, 120)}” Check whether it asks for anything extra.`, href: `/app/check?job=${job.id}&comment=${c.id}`, action: "Check it", valueCents: 0 }
-      : { key: `comment:${c.id}`, level: "decision", title: `${c.signerName ?? customer.name} left a comment`, detail: `“${(c.comment ?? "").slice(0, 120)}”`, href: `${href}?tab=timeline`, action: "Read", valueCents: 0 });
+    const c = said.find((x) => !x.change);
+    if (c && !c.answered && daysBetween(c.at) < 14 && !checked.has(`${job.id}:${c.text}`)) out.push(quote.status === "approved"
+      ? { key: `comment:${c.id}`, level: "decision", title: `${c.name ?? customer.name} wrote to you`, detail: `${quoted(c.text)} Check whether it asks for anything extra.`, href: `/app/check?job=${job.id}&comment=${c.id}`, action: "Check it", valueCents: 0 }
+      : { key: `comment:${c.id}`, level: "decision", title: `${c.name ?? customer.name} asked something`, detail: quoted(c.text), href: `${href}?tab=timeline`, action: "Reply", valueCents: 0 });
   }
   const snoozed = new Set((await ctx.tx.select().from(schema.alertSnoozes).where(gt(schema.alertSnoozes.until, new Date()))).map((x) => x.alertKey));
   const rank = { money: 0, decision: 1, tidy: 2 };

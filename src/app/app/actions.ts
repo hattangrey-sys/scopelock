@@ -134,7 +134,7 @@ export const makeRecoveryCodes = action(z.object({ password: z.string().max(200)
 export const signOutOthers = action(z.object({}), async () => auth.signOutOthers(await loginOwner()));
 
 // ---- Notes, files, schedule ----------------------------------------------------------------------------------------
-export const addNote = action(z.object({ jobId: f.id, kind: z.enum(["note", "message_in", "message_out", "update"]), body: f.text("a note", 4000) }), (d) => write((c) => rec.addNote(c, d.jobId, d.kind, d.body)));
+export const addNote = action(z.object({ jobId: f.id, kind: z.enum(["note", "message_in", "message_out", "update", "reply"]), body: f.text("a note", 4000) }), (d) => write((c) => rec.addNote(c, d.jobId, d.kind, d.body)));
 export const updateFile = action(z.object({ id: f.id, shared: z.boolean().optional(), caption: f.maybe(300).optional(), remove: z.boolean().optional() }), (d) => write(async (c) => {
   if (d.remove) return removeFile(c, d.id);
   await c.tx.update(schema.files).set({ ...(d.shared !== undefined ? { shared: d.shared } : {}), ...(d.caption !== undefined ? { caption: d.caption } : {}) }).where(eq(schema.files.id, d.id));

@@ -10,8 +10,8 @@ import { computeTotals } from "@/lib/money";
 import type { DocumentSnapshot } from "@/lib/snapshot";
 import { answer, seen, sendComment } from "./actions";
 
-export function Document({ token, versionId, docId, d, status, expired, paid, logo, pdf, customerName, businessName, approval, more }: {
-  token: string; versionId: string; docId: string; d: DocumentSnapshot; status: string; expired: boolean; paid: { paidCents: number; dueCents: number } | null; logo: string | null; pdf: string; customerName: string; businessName: string; more: boolean;
+export function Document({ token, versionId, docId, d, status, expired, changeAsked, paid, logo, pdf, customerName, businessName, approval, more }: {
+  token: string; versionId: string; docId: string; d: DocumentSnapshot; status: string; expired: boolean; changeAsked: boolean; paid: { paidCents: number; dueCents: number } | null; logo: string | null; pdf: string; customerName: string; businessName: string; more: boolean;
   approval: { action: string; name: string; at: string; when: string; comment: string | null } | null;
 }) {
   const { run, busy } = useAct(), told = useRef(false);
@@ -30,6 +30,7 @@ export function Document({ token, versionId, docId, d, status, expired, paid, lo
         {fresh && more ? <p className="mt-2 text-sm font-medium">There&apos;s another document waiting for you above.</p> : null}</div> : null}
       {status === "draft" ? <p className="mb-5 rounded-xl border border-line-strong bg-panel px-5 py-4">{businessName} is updating this {what}. You&apos;ll be able to answer once the new version is sent.</p> : null}
       {expired ? <p className="mb-5 rounded-xl border border-amber bg-amber-wash px-5 py-4">This quote has expired, so it can&apos;t be approved. Ask {businessName} for an updated one.</p> : null}
+      {can && changeAsked ? <p role="status" className="mb-5 rounded-xl border border-amber bg-amber-wash px-5 py-4">You asked for a change. {businessName} can send you a new version or write back here. You can still approve this one as it is.</p> : null}
       {can ? <p className="mb-5 text-soft">Please read it, then answer at the bottom. Nothing is agreed until you approve it.</p> : null}
       <div className={fresh && approval?.action === "approved" ? "snap" : undefined}><Paper d={d} logoUrl={logo} approved={status === "approved"} paid={paid} pick={can && options ? { ids: picked, toggle: (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])), totals } : undefined} /></div>
       <div className="mt-4"><a className="btn btn-line" href={pdf}><Download size={17} aria-hidden />Download the PDF</a></div>
@@ -46,9 +47,9 @@ export function Document({ token, versionId, docId, d, status, expired, paid, lo
   );
 }
 
-export function Ask({ token, versionId, customerName }: { token: string; versionId: string; customerName: string }) {
-  const [text, setText] = useState(""), [name, setName] = useState(customerName), { run, busy } = useAct();
-  return <form className="grid gap-3" onSubmit={async (e) => { e.preventDefault(); if ((await run(() => sendComment({ token, versionId, name, text }), { done: "Sent" })) !== undefined) setText(""); }}><Area label="Your message" value={text} onChange={setText} />{text ? <TextField label="Your name" value={name} onChange={setName} /> : null}<button className="btn btn-line justify-self-start" disabled={busy || !text.trim()}>Send the message</button></form>;
+export function Ask({ token, versionId, customerName, number }: { token: string; versionId: string; customerName: string; /** The document waiting for an answer, if one is open. */ number: string | null }) {
+  const [change, setChange] = useState(false), [text, setText] = useState(""), [name, setName] = useState(customerName), { run, busy } = useAct();
+  return <form className="grid gap-3" onSubmit={async (e) => { e.preventDefault(); if ((await run(() => sendComment({ token, versionId, name, text, change: change && !!number }), { done: change ? "Sent. They'll see that you want a change." : "Sent" })) !== undefined) { setText(""); setChange(false); } }}><Area label="Your message" value={text} onChange={setText} />{number ? <label className="flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#4f6d00]" checked={change} onChange={(e) => setChange(e.target.checked)} /><span>I&apos;d like {number} changed before I approve it</span></label> : null}{text ? <TextField label="Your name" value={name} onChange={setName} /> : null}<button className="btn btn-line justify-self-start" disabled={busy || !text.trim()}>Send the message</button></form>;
 }
 export function SendFile({ token }: { token: string }) {
   const router = useRouter(), toast = useToast();

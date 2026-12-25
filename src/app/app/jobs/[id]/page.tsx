@@ -12,6 +12,7 @@ import { loadBook } from "@/services/book";
 import { currentScope, linesOf } from "@/services/core";
 import { billable } from "@/services/invoices";
 import { typeOf } from "@/services/learning";
+import { conversation, whatCustomersSaid } from "@/services/messages";
 import { activeLink } from "@/services/links";
 import { MoneyTab } from "./money";
 import { ProofTab } from "./proof";
@@ -39,6 +40,7 @@ async function load(id: string) {
       notes: await c.tx.select().from(s.notes).where(eq(s.notes.jobId, id)).orderBy(desc(s.notes.createdAt)),
       activity: await c.tx.select().from(s.activity).where(eq(s.activity.jobId, id)).orderBy(desc(s.activity.createdAt), desc(s.activity.id)).limit(200),
       versions: await c.tx.select({ id: s.documentVersions.id, docType: s.documentVersions.docType, version: s.documentVersions.version, snapshot: s.documentVersions.snapshot, createdAt: s.documentVersions.createdAt, sha256: s.documentVersions.sha256 }).from(s.documentVersions).where(eq(s.documentVersions.jobId, id)).orderBy(asc(s.documentVersions.createdAt)),
+      messages: await conversation(c, id), said: await whatCustomersSaid(c, id),
       approvals: await c.tx.select().from(s.approvals).where(eq(s.approvals.jobId, id)).orderBy(desc(s.approvals.createdAt)),
     };
   });

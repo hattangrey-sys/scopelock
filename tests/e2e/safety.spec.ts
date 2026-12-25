@@ -32,7 +32,7 @@ test("customer links: tampered and switched off", async ({ page, browser }) => {
   const cut = link.slice(0, -1) + (link.endsWith("A") ? "B" : "A");
   await their.goto(cut); await expect(their.getByText("Casey Customer")).toHaveCount(0); await expect(their.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
   await page.goto(`/app/jobs/${id}`);
-  await their.goto(link); await their.getByRole("checkbox").last().check(); await their.getByLabel("Type your full name").first().fill("Casey Customer");
+  await their.goto(link); await their.getByRole("region", { name: "Your answer" }).getByRole("checkbox").last().check(); await their.getByLabel("Type your full name").first().fill("Casey Customer");
   await page.getByRole("button", { name: "Switch off" }).click(); await sheet(page).getByRole("button", { name: "Switch it off" }).click();
   await expect(page.getByText("no working customer link")).toBeVisible();
   // They still have the page open, and press Approve.
@@ -44,7 +44,7 @@ test("customer links: tampered and switched off", async ({ page, browser }) => {
 test("a revised quote can't be approved from an old page", async ({ page, browser }) => {
   await signUp(page, "Version Painting");
   const { link } = await quoteJob(page), their = await customer(browser, link);
-  await their.getByRole("checkbox").last().check(); await their.getByLabel("Type your full name").first().fill("Casey Customer");
+  await their.getByRole("region", { name: "Your answer" }).getByRole("checkbox").last().check(); await their.getByLabel("Type your full name").first().fill("Casey Customer");
   await page.getByRole("button", { name: "Revise it" }).click(); await page.getByLabel("Discount").fill("50");
   await page.getByRole("button", { name: "Save and preview" }).click(); await page.getByRole("button", { name: "Send this quote" }).click(); await sheet(page).getByRole("button", { name: "Yes, continue" }).click();
   await expect(page.getByText(/Version 2/i).first()).toBeVisible();
@@ -55,7 +55,7 @@ test("a revised quote can't be approved from an old page", async ({ page, browse
 
 test("the contractor can't approve their own quote from their login", async ({ page }) => {
   await signUp(page, "Self Painting"); const { link } = await quoteJob(page);
-  await page.goto(link); await page.getByRole("checkbox").last().check(); await page.getByLabel("Type your full name").first().fill("Casey Customer");
+  await page.goto(link); await page.getByRole("region", { name: "Your answer" }).getByRole("checkbox").last().check(); await page.getByLabel("Type your full name").first().fill("Casey Customer");
   await page.getByRole("button", { name: /^Approve/ }).click();
   await expect(page.getByText("Only your customer can answer this")).toBeVisible(); await expect(page.getByText(/Approved by/)).toHaveCount(0);
 });
