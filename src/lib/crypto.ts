@@ -1,8 +1,13 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 
-const derive = (password: string, salt: Buffer, keylen: number, options: ScryptOptions) =>
-  new Promise<Buffer>((resolve, reject) =>
-    scrypt(password.normalize("NFKC"), salt, keylen, options, (err, key) => (err ? reject(err) : resolve(key))));
+/** Each hash needs about 128 MB, so they take turns: a few people logging in at once can't use up a small server's memory. */
+let turn: Promise<unknown> = Promise.resolve();
+const derive = (password: string, salt: Buffer, keylen: number, options: ScryptOptions) => {
+  const mine = turn.then(() => new Promise<Buffer>((resolve, reject) =>
+    scrypt(password.normalize("NFKC"), salt, keylen, options, (err, key) => (err ? reject(err) : resolve(key)))));
+  turn = mine.catch(() => {});
+  return mine;
+};
 
 // OWASP-recommended scrypt cost: N=2^17, r=8, p=1 (about 128 MB per hash).
 const COST = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };

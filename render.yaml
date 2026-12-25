@@ -1,0 +1,39 @@
+# Render Blueprint: one web service and one database. Render makes up every secret itself.
+services:
+  - type: web
+    name: scopelock
+    runtime: node
+    plan: free # Sleeps after 15 quiet minutes. `starter` stays awake.
+    region: virginia
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node scripts/host.mts
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: MIGRATION_DATABASE_URL
+        fromDatabase:
+          name: scopelock-db
+          property: connectionString
+      - key: APP_DB_PASSWORD
+        generateValue: true
+      - key: APP_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      # Cloudflare sets this on every request and replaces anything a visitor sends.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: DEMO_ENABLED
+        value: "true"
+      - key: BILLING_ENFORCED
+        value: "false"
+databases:
+  - name: scopelock-db
+    plan: free # Deleted by Render after 30 days unless upgraded to `basic-256mb`.
+    region: virginia
+    databaseName: scopelock
+    user: scopelock_owner
+    postgresMajorVersion: "16"
+    # Reachable from Render only, not from the internet.
+    ipAllowList: []

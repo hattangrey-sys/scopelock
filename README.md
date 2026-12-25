@@ -28,7 +28,11 @@ You need Node 22+ and PostgreSQL 16.
 Open http://localhost:3000 and choose "Look around a demo" for a workspace full of invented records, labelled as a demo
 and removed after 24 hours.
 
-For production: `npm run build`, `npm run db:migrate`, then `npm start`.
+To host it on Render, use `render.yaml`. It creates the web service and database and makes up the passwords. `scripts/host.mts` applies
+migrations, keeps the owner login away from the web server, and runs the daily clean-up. **On the free plans the app sleeps when idle and
+the database is deleted after 30 days, with no backups.** Use paid plans before keeping real records.
+
+Anywhere else: `npm run build`, `npm run db:migrate`, then `npm start`.
 
 ## What needs an account or key
 
@@ -47,7 +51,8 @@ The default Claude model requires Anthropic to keep requests for 30 days. If you
 ## Before real customers
 
 - Host it over **https** with `APP_URL` set to the public address. Login cookies are marked secure only then.
-- Put it behind a proxy that sets `X-Forwarded-For`. Rate limits and approval records use the last address in it.
+- Put it behind a proxy that sets `X-Forwarded-For`. Rate limits and approval records use the last address in it,
+  or the header named in `CLIENT_IP_HEADER` if the host always sets one itself.
 - Generate a new `APP_SECRET` and database passwords. Changing `APP_SECRET` later breaks every customer link.
 - Give the web server `DATABASE_URL` only, never `MIGRATION_DATABASE_URL`. The restricted role is what isolates accounts.
 - Have a lawyer review the default terms, approval wording and privacy page. Fill in who operates the service.

@@ -19,7 +19,8 @@ export type Session = { user: { id: string; name: string; email: string }; busin
 export async function clientInfo() {
   const h = await headers();
   return {
-    ip: h.get("x-forwarded-for")?.split(",").at(-1)?.trim() || h.get("x-real-ip") || "unknown",
+    // Only name a header here that the host always sets itself. Anything else, a visitor could fake.
+    ip: (process.env.CLIENT_IP_HEADER && h.get(process.env.CLIENT_IP_HEADER)) || h.get("x-forwarded-for")?.split(",").at(-1)?.trim() || h.get("x-real-ip") || "unknown",
     userAgent: (h.get("user-agent") ?? "unknown").slice(0, 300),
   };
 }
